@@ -10,14 +10,15 @@ const PANEL_HTML = `
   <span id="keyStatus"></span>
   <button id="start">Start</button>
   <button id="stop">Stop</button>
-  <input id="prompt" type="text">
   <div id="styles"></div>
-  <input id="steps" type="range" min="1" max="8" step="1" value="3">
-  <span id="stepsValue">3</span>
-  <input id="feedback" type="range" min="0" max="1" step="0.05" value="1">
-  <span id="feedbackValue">1</span>
-  <input id="scheduleMu" type="range" min="0.3" max="2.5" step="0.1" value="2.3">
-  <span id="scheduleMuValue">2.3</span>
+  <button id="newFilter">+ New filter</button>
+  <div id="newFilterForm" hidden>
+    <input id="newFilterName" type="text">
+    <textarea id="newFilterPrompt"></textarea>
+    <span id="newFilterStatus"></span>
+    <button id="saveFilter">Save</button>
+    <button id="cancelFilter">Cancel</button>
+  </div>
 `;
 
 const FAKE_STYLES = [
@@ -42,13 +43,29 @@ function makeFakeCapture() {
   };
 }
 
-function buildApp({ key = "" } = {}) {
+function makeFakeFilterStore(initial = []) {
+  let filters = [...initial];
+  return {
+    async getFilters() { return filters; },
+    addFilter: vi.fn(async ({ label, prompt }) => {
+      const filter = { id: `custom-${filters.length}`, label, prompt };
+      filters = [...filters, filter];
+      return filter;
+    }),
+    removeFilter: vi.fn(async (id) => {
+      filters = filters.filter((f) => f.id !== id);
+    }),
+  };
+}
+
+function buildApp({ key = "", customFilters = [] } = {}) {
   document.body.innerHTML = PANEL_HTML;
   // jsdom doesn't implement canvas 2D contexts; stub it so getContext("2d")
   // returns a harmless fake instead of logging "Not implemented" noise.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
   const keyStore = makeFakeKeyStore(key);
   const capture = makeFakeCapture();
+  const filterStore = makeFakeFilterStore(customFilters);
 
   const falClientStub = { send: vi.fn(), close: vi.fn() };
   const makeFalClient = vi.fn(() => falClientStub);
@@ -63,19 +80,45 @@ function buildApp({ key = "" } = {}) {
     makeFalClient,
     makeRenderLoop,
     styles: FAKE_STYLES,
+    filterStore,
   });
 
-  return { app, keyStore, capture, makeFalClient, makeRenderLoop, falClientStub, loopStub };
+  return { app, keyStore, capture, makeFalClient, makeRenderLoop, falClientStub, loopStub, filterStore };
 }
 
 describe("createPanelApp boot", () => {
-  test("renders one button per style", async () => {
+  test("renders one button per built-in style", async () => {
     const { app } = buildApp();
     await app.boot();
-    const buttons = document.querySelectorAll("#styles button");
+    const buttons = document.querySelectorAll("#styles button:not(.remove)");
     expect(buttons.length).toBe(FAKE_STYLES.length);
     expect(buttons[0].textContent).toBe("Style A");
     expect(buttons[1].textContent).toBe("Style B");
+  });
+
+  test("renders built-in and custom filters together", async () => {
+    const { app } = buildApp({
+      customFilters: [{ id: "custom-0", label: "My Filter", prompt: "my custom prompt" }],
+    });
+    await app.boot();
+    const buttons = document.querySelectorAll("#styles button:not(.remove)");
+    expect(buttons.length).toBe(FAKE_STYLES.length + 1);
+    expect(buttons[2].textContent).toBe("My Filter");
+  });
+
+  test("custom filter buttons get a delete affordance, built-in ones do not", async () => {
+    const { app } = buildApp({
+      customFilters: [{ id: "custom-0", label: "My Filter", prompt: "my custom prompt" }],
+    });
+    await app.boot();
+    const removeButtons = document.querySelectorAll("#styles .remove");
+    expect(removeButtons.length).toBe(1);
+  });
+
+  test("pre-selects a default style on boot so a prompt exists before any click", async () => {
+    const { app } = buildApp();
+    await app.boot();
+    expect(app.getParams().prompt).toBe("prompt a");
   });
 
   test("prefills the api key and key status when a key is already saved", async () => {
@@ -90,6 +133,110 @@ describe("createPanelApp boot", () => {
     await app.boot();
     expect(document.getElementById("apiKey").value).toBe("");
     expect(document.getElementById("keyStatus").textContent).toBe("");
+  });
+});
+
+describe("createPanelApp applyStyle", () => {
+  test("sets the prompt used by getParams()", async () => {
+    const { app } = buildApp();
+    await app.boot();
+    app.applyStyle(FAKE_STYLES[0]);
+    expect(app.getParams().prompt).toBe("prompt a");
+  });
+
+  test("applies a style's defaults mapping onto the internal fal params", async () => {
+    const { app } = buildApp();
+    await app.boot();
+
+    app.applyStyle(FAKE_STYLES[0]);
+    expect(app.getParams().output_feedback_strength).toBe(1);
+
+    app.applyStyle(FAKE_STYLES[1]);
+    const params = app.getParams();
+    expect(params.prompt).toBe("prompt b");
+    expect(params.output_feedback_strength).toBe(0.9);
+    // untouched base defaults remain
+    expect(params.num_inference_steps).toBe(3);
+    expect(params.schedule_mu).toBe(2.3);
+  });
+
+  test("switching back to a style without defaults resets params to base", async () => {
+    const { app } = buildApp();
+    await app.boot();
+    app.applyStyle(FAKE_STYLES[1]);
+    expect(app.getParams().output_feedback_strength).toBe(0.9);
+    app.applyStyle(FAKE_STYLES[0]);
+    expect(app.getParams().output_feedback_strength).toBe(1);
+  });
+});
+
+describe("createPanelApp new filter form", () => {
+  test("clicking + New filter reveals the form", async () => {
+    const { app } = buildApp();
+    await app.boot();
+    expect(document.getElementById("newFilterForm").hidden).toBe(true);
+    document.getElementById("newFilter").click();
+    expect(document.getElementById("newFilterForm").hidden).toBe(false);
+  });
+
+  test("saving with a name and prompt calls filterStore.addFilter, hides the form, re-renders, and selects the new filter", async () => {
+    const { app, filterStore } = buildApp();
+    await app.boot();
+
+    document.getElementById("newFilter").click();
+    document.getElementById("newFilterName").value = "My Filter";
+    document.getElementById("newFilterPrompt").value = "my custom prompt";
+    document.getElementById("saveFilter").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(filterStore.addFilter).toHaveBeenCalledWith({ label: "My Filter", prompt: "my custom prompt" });
+    expect(document.getElementById("newFilterForm").hidden).toBe(true);
+
+    const buttons = document.querySelectorAll("#styles button:not(.remove)");
+    expect(buttons.length).toBe(FAKE_STYLES.length + 1);
+    expect(app.getParams().prompt).toBe("my custom prompt");
+  });
+
+  test("saving with an empty name or prompt shows a validation message and does not save", async () => {
+    const { app, filterStore } = buildApp();
+    await app.boot();
+
+    document.getElementById("newFilter").click();
+    document.getElementById("newFilterName").value = "";
+    document.getElementById("newFilterPrompt").value = "";
+    document.getElementById("saveFilter").click();
+    await Promise.resolve();
+
+    expect(filterStore.addFilter).not.toHaveBeenCalled();
+    expect(document.getElementById("newFilterStatus").textContent.length).toBeGreaterThan(0);
+    expect(document.getElementById("newFilterForm").hidden).toBe(false);
+  });
+
+  test("cancel hides the form without saving", async () => {
+    const { app, filterStore } = buildApp();
+    await app.boot();
+
+    document.getElementById("newFilter").click();
+    document.getElementById("newFilterName").value = "Whatever";
+    document.getElementById("newFilterPrompt").value = "whatever prompt";
+    document.getElementById("cancelFilter").click();
+
+    expect(filterStore.addFilter).not.toHaveBeenCalled();
+    expect(document.getElementById("newFilterForm").hidden).toBe(true);
+  });
+
+  test("clicking a custom filter's delete affordance removes it and re-renders", async () => {
+    const { app, filterStore } = buildApp({
+      customFilters: [{ id: "custom-0", label: "My Filter", prompt: "my custom prompt" }],
+    });
+    await app.boot();
+
+    document.querySelector("#styles .remove").click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(filterStore.removeFilter).toHaveBeenCalledWith("custom-0");
+    const buttons = document.querySelectorAll("#styles button:not(.remove)");
+    expect(buttons.length).toBe(FAKE_STYLES.length);
   });
 });
 
@@ -139,6 +286,7 @@ describe("createPanelApp double start", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
     const keyStore = makeFakeKeyStore("sk-abc");
     const capture = makeFakeCapture();
+    const filterStore = makeFakeFilterStore();
 
     const falClients = [];
     const makeFalClient = vi.fn(() => {
@@ -161,6 +309,7 @@ describe("createPanelApp double start", () => {
       makeFalClient,
       makeRenderLoop,
       styles: FAKE_STYLES,
+      filterStore,
     });
 
     await app.boot();
