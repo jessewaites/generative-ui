@@ -37,7 +37,7 @@ Rails forwards a client request to the fal URL named in the `x-fal-target-url` h
 
 **Interfaces:**
 - Produces: route `POST /fal/proxy` → `FalController#proxy`. Reads request header `x-fal-target-url`; forwards method + raw body to that URL with `Authorization: Key <FAL_KEY>`; returns fal's status/body/content-type. Rejects non-allowlisted hosts with `403`, missing/invalid target with `400`.
-- Consumes: `ENV["FAL_KEY"]` (fallback `Rails.application.credentials.dig(:fal, :key)`).
+- Consumes: `ENV["FAL_API"]` (fallback `Rails.application.credentials.FAL_API`).
 
 - [ ] **Step 1: Add webmock to the test group**
 
