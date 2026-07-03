@@ -4,6 +4,8 @@
   "scripts": {
     "build": "esbuild app/javascript/*.* --bundle --sourcemap --format=esm --outdir=app/assets/builds --public-path=/assets",
     "build:css": "npx @tailwindcss/cli -i ./app/assets/stylesheets/application.tailwind.css -o ./app/assets/builds/application.css --minify",
+    "build:ext": "esbuild extension/sidepanel.src.js --bundle --sourcemap --format=esm --outfile=extension/build/sidepanel.js",
+    "build:all": "npm run build && npm run build:ext",
     "test": "vitest run"
   },
   "dependencies": {
