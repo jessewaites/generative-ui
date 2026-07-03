@@ -2,6 +2,7 @@ import { Controller } from "@hotwired/stimulus";
 import { createCapture } from "../capture";
 import { createFalClient } from "../fal_client";
 import { createRenderLoop } from "../render_loop";
+import { STYLES } from "../styles";
 
 export default class extends Controller {
   static targets = [
@@ -13,6 +14,7 @@ export default class extends Controller {
     this.capture = createCapture();
     this.ctx = this.outputTarget.getContext("2d");
     this.setStatus("ready");
+    this.renderStyleButtons();
   }
 
   disconnect() {
@@ -74,5 +76,28 @@ export default class extends Controller {
 
   setStatus(text) {
     this.statusTarget.textContent = text;
+  }
+
+  renderStyleButtons() {
+    this.stylesTarget.innerHTML = "";
+    for (const style of STYLES) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = style.label;
+      btn.className =
+        "rounded-md border border-neutral-700 px-2 py-2 text-xs hover:bg-neutral-800";
+      btn.addEventListener("click", () => this.applyStyle(style));
+      this.stylesTarget.appendChild(btn);
+    }
+  }
+
+  applyStyle(style) {
+    this.promptTarget.value = style.prompt;
+    const d = style.defaults ?? {};
+    for (const [key, value] of Object.entries(d)) {
+      if (!this[`${key}Target`]) continue;
+      this[`${key}Target`].value = value;
+      this[`${key}ValueTarget`].textContent = String(value);
+    }
   }
 }
