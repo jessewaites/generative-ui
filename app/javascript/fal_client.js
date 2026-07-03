@@ -4,15 +4,26 @@ const MODEL_ID = "fal-ai/flux-2/klein/realtime";
 
 fal.config({ proxyUrl: "/fal/proxy" });
 
-// A fal realtime result image may arrive as a hosted URL or as raw base64 content.
+// A fal realtime result image arrives as a hosted URL, a base64 string, or raw
+// bytes (Uint8Array / number[] / ArrayBuffer). Normalize to a drawable data URI.
 export function imageToDataUri(image) {
   if (!image) return null;
   if (image.url) return image.url;
-  if (image.content) {
-    const type = image.content_type || "image/jpeg";
-    return `data:${type};base64,${image.content}`;
+  if (image.content == null) return null;
+  const type = image.content_type || "image/jpeg";
+  const base64 =
+    typeof image.content === "string" ? image.content : bytesToBase64(image.content);
+  return `data:${type};base64,${base64}`;
+}
+
+function bytesToBase64(content) {
+  const bytes = content instanceof Uint8Array ? content : new Uint8Array(content);
+  let binary = "";
+  const chunk = 0x8000; // encode in chunks so String.fromCharCode.apply won't overflow the stack
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   }
-  return null;
+  return btoa(binary);
 }
 
 export function createFalClient({ onResult, onError }) {
