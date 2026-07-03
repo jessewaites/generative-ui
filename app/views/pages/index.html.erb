@@ -1,0 +1,55 @@
+<div class="min-h-screen bg-neutral-950 text-neutral-100"
+     data-controller="controls">
+  <header class="border-b border-neutral-800 px-6 py-4 flex items-center gap-4">
+    <h1 class="text-lg font-semibold tracking-tight">Felt</h1>
+    <span class="text-sm text-neutral-400"
+          data-controls-target="status">idle</span>
+    <span class="ml-auto text-sm text-neutral-400">
+      <span data-controls-target="fps">0</span> fps
+    </span>
+  </header>
+
+  <main class="grid gap-6 p-6 lg:grid-cols-[1fr_20rem]">
+    <section class="flex items-center justify-center rounded-xl bg-black p-4">
+      <canvas data-controls-target="output" width="704" height="704"
+              class="max-w-full rounded-lg"></canvas>
+    </section>
+
+    <aside class="space-y-6">
+      <div class="space-y-2">
+        <label class="block text-xs uppercase tracking-wide text-neutral-400">Source</label>
+        <select data-controls-target="source"
+                class="w-full rounded-md bg-neutral-800 px-3 py-2 text-sm">
+          <option value="webcam">Webcam</option>
+          <option value="screen">Screen share</option>
+        </select>
+      </div>
+
+      <div class="flex gap-2">
+        <button type="button" data-action="controls#start"
+                class="flex-1 rounded-md bg-amber-400 px-3 py-2 text-sm font-semibold text-black">
+          Start AI
+        </button>
+        <button type="button" data-action="controls#stop"
+                class="flex-1 rounded-md bg-neutral-700 px-3 py-2 text-sm font-semibold">
+          Stop AI
+        </button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs uppercase tracking-wide text-neutral-400">Prompt</label>
+        <input type="text" data-controls-target="prompt"
+               class="w-full rounded-md bg-neutral-800 px-3 py-2 text-sm"
+               placeholder="Describe a style…">
+      </div>
+
+      <div data-controls-target="styles" class="grid grid-cols-2 gap-2"></div>
+
+      <div class="space-y-4">
+        <%= render "slider", key: "steps", label: "Steps", min: 1, max: 8, step: 1, value: 3 %>
+        <%= render "slider", key: "feedback", label: "Feedback", min: 0, max: 1, step: 0.05, value: 1 %>
+        <%= render "slider", key: "scheduleMu", label: "Schedule Mu", min: 0.3, max: 2.5, step: 0.1, value: 2.3 %>
+      </div>
+    </aside>
+  </main>
+</div>

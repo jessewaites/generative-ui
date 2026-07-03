@@ -12,5 +12,5 @@ Rails.application.routes.draw do
   post "fal/proxy" => "fal#proxy"
 
   # Defines the root path route ("/")
-  # root "posts#index"
+  root "pages#index"
 end
