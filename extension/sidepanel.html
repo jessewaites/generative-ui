@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Felt</title>
+<title>Generative UI</title>
 <style>
   :root {
     color-scheme: dark;
@@ -37,11 +37,43 @@
     font-size: 12px;
     color: #a3a3a3;
   }
+  .tab-bar {
+    display: flex;
+    border-bottom: 1px solid #262626;
+  }
+  .tab-btn {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    border-bottom: 2px solid transparent;
+    color: #a3a3a3;
+    padding: 10px 6px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .tab-btn:hover {
+    background: #1a1a1a;
+    color: #e5e5e5;
+  }
+  .tab-btn.active {
+    color: #f59e0b;
+    border-bottom-color: #f59e0b;
+  }
   main {
     padding: 12px;
     display: flex;
     flex-direction: column;
     gap: 14px;
+  }
+  .tab-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .tab-panel[hidden] {
+    display: none;
   }
   #canvas-wrap {
     background: #000;
@@ -183,52 +215,82 @@
     color: #f87171;
     min-height: 14px;
   }
+  footer {
+    padding: 10px 12px;
+    border-top: 1px solid #262626;
+    text-align: center;
+    font-size: 11px;
+    color: #737373;
+  }
+  footer a {
+    color: #f59e0b;
+    text-decoration: none;
+  }
+  footer a:hover {
+    text-decoration: underline;
+  }
 </style>
 </head>
 <body>
   <header>
-    <h1>Felt</h1>
+    <h1>Generative UI</h1>
     <span id="status">idle</span>
     <span id="fps-wrap"><span id="fps">0</span> fps</span>
   </header>
 
+  <nav class="tab-bar">
+    <button id="tabViewer" class="tab-btn active" type="button">Viewer</button>
+    <button id="tabOptions" class="tab-btn" type="button">Options</button>
+    <button id="tabSettings" class="tab-btn" type="button">Settings</button>
+  </nav>
+
   <main>
-    <div id="canvas-wrap">
-      <canvas id="output" width="704" height="704"></canvas>
-    </div>
-
-    <div>
-      <label for="apiKey">fal API key</label>
-      <div class="key-row">
-        <input id="apiKey" type="password" placeholder="fal API key">
-        <button id="saveKey">Save</button>
-        <span id="keyStatus"></span>
+    <section id="viewerPanel" class="tab-panel">
+      <div id="canvas-wrap">
+        <canvas id="output" width="704" height="704"></canvas>
       </div>
-    </div>
 
-    <div class="btn-row">
-      <button id="start" class="primary">Start</button>
-      <button id="stop">Stop</button>
-    </div>
-
-    <div id="styles"></div>
-
-    <div class="btn-row">
-      <button id="newFilter">+ New filter</button>
-    </div>
-
-    <div id="newFilterForm" class="new-filter-form" hidden>
-      <label for="newFilterName">Name</label>
-      <input id="newFilterName" type="text" placeholder="Filter name…">
-      <label for="newFilterPrompt">Prompt</label>
-      <textarea id="newFilterPrompt" rows="3" placeholder="Describe a style…"></textarea>
-      <span id="newFilterStatus" class="form-status"></span>
       <div class="btn-row">
-        <button id="saveFilter" class="primary">Save</button>
-        <button id="cancelFilter">Cancel</button>
+        <button id="start" class="primary">Start</button>
+        <button id="stop">Stop</button>
       </div>
-    </div>
+    </section>
+
+    <section id="optionsPanel" class="tab-panel" hidden>
+      <div id="styles"></div>
+
+      <div class="btn-row">
+        <button id="newFilter">+ New filter</button>
+      </div>
+
+      <div id="newFilterForm" class="new-filter-form" hidden>
+        <label for="newFilterName">Name</label>
+        <input id="newFilterName" type="text" placeholder="Filter name…">
+        <label for="newFilterPrompt">Prompt</label>
+        <textarea id="newFilterPrompt" rows="3" placeholder="Describe a style…"></textarea>
+        <span id="newFilterStatus" class="form-status"></span>
+        <div class="btn-row">
+          <button id="saveFilter" class="primary">Save</button>
+          <button id="cancelFilter">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="settingsPanel" class="tab-panel" hidden>
+      <div>
+        <label for="apiKey">fal API key</label>
+        <div class="key-row">
+          <input id="apiKey" type="password" placeholder="fal API key">
+          <button id="saveKey">Save</button>
+          <span id="keyStatus"></span>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer>
+    Built in Boston by <a href="https://JesseWaites.com" target="_blank" rel="noopener">Jesse Waites</a>
+  </footer>
 
   <script type="module" src="build/sidepanel.js"></script>
 </body>

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Felt",
+  "name": "Generative UI",
   "version": "0.1.0",
-  "description": "Capture a shared tab or window and restyle it live with fal.ai, shown in a Chrome side panel.",
+  "description": "Restyle any tab live in a chosen visual style with your own fal.ai key.",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "storage"],
   "host_permissions": ["https://rest.fal.ai/*"],
@@ -10,7 +10,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "Open Felt panel"
+    "default_title": "Open Generative UI panel"
   },
   "side_panel": {
     "default_path": "sidepanel.html"

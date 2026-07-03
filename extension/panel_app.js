@@ -194,6 +194,20 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     applyStyle(filter);
   }
 
+  function switchTab(tabName) {
+    const tabs = [
+      { button: els.tabViewer, panel: els.viewerPanel },
+      { button: els.tabOptions, panel: els.optionsPanel },
+      { button: els.tabSettings, panel: els.settingsPanel },
+    ];
+    for (const { button, panel } of tabs) {
+      if (!button || !panel) continue;
+      const isActive = button.id === `tab${tabName}`;
+      panel.hidden = !isActive;
+      button.classList.toggle("active", isActive);
+    }
+  }
+
   async function boot() {
     els.status = el("status");
     els.fps = el("fps");
@@ -211,6 +225,12 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.saveFilter = el("saveFilter");
     els.cancelFilter = el("cancelFilter");
     els.newFilterStatus = el("newFilterStatus");
+    els.tabViewer = el("tabViewer");
+    els.tabOptions = el("tabOptions");
+    els.tabSettings = el("tabSettings");
+    els.viewerPanel = el("viewerPanel");
+    els.optionsPanel = el("optionsPanel");
+    els.settingsPanel = el("settingsPanel");
 
     ctx = els.output.getContext("2d");
 
@@ -233,6 +253,17 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.saveKey.addEventListener("click", () => saveKey());
     els.start.addEventListener("click", () => start());
     els.stop.addEventListener("click", () => stop());
+
+    if (els.tabViewer) {
+      els.tabViewer.addEventListener("click", () => switchTab("Viewer"));
+    }
+    if (els.tabOptions) {
+      els.tabOptions.addEventListener("click", () => switchTab("Options"));
+    }
+    if (els.tabSettings) {
+      els.tabSettings.addEventListener("click", () => switchTab("Settings"));
+    }
+    switchTab("Viewer");
 
     if (els.newFilter) {
       els.newFilter.addEventListener("click", () => showNewFilterForm());

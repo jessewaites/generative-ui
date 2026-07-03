@@ -2,23 +2,45 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createPanelApp } from "../../extension/panel_app.js";
 
 const PANEL_HTML = `
-  <span id="status"></span>
-  <span id="fps"></span>
-  <canvas id="output" width="704" height="704"></canvas>
-  <input id="apiKey" type="password">
-  <button id="saveKey">Save</button>
-  <span id="keyStatus"></span>
-  <button id="start">Start</button>
-  <button id="stop">Stop</button>
-  <div id="styles"></div>
-  <button id="newFilter">+ New filter</button>
-  <div id="newFilterForm" hidden>
-    <input id="newFilterName" type="text">
-    <textarea id="newFilterPrompt"></textarea>
-    <span id="newFilterStatus"></span>
-    <button id="saveFilter">Save</button>
-    <button id="cancelFilter">Cancel</button>
-  </div>
+  <header>
+    <h1>Generative UI</h1>
+    <span id="status"></span>
+    <span id="fps"></span>
+  </header>
+
+  <nav class="tab-bar">
+    <button id="tabViewer" class="tab-btn active" type="button">Viewer</button>
+    <button id="tabOptions" class="tab-btn" type="button">Options</button>
+    <button id="tabSettings" class="tab-btn" type="button">Settings</button>
+  </nav>
+
+  <section id="viewerPanel">
+    <canvas id="output" width="704" height="704"></canvas>
+    <button id="start">Start</button>
+    <button id="stop">Stop</button>
+  </section>
+
+  <section id="optionsPanel" hidden>
+    <div id="styles"></div>
+    <button id="newFilter">+ New filter</button>
+    <div id="newFilterForm" hidden>
+      <input id="newFilterName" type="text">
+      <textarea id="newFilterPrompt"></textarea>
+      <span id="newFilterStatus"></span>
+      <button id="saveFilter">Save</button>
+      <button id="cancelFilter">Cancel</button>
+    </div>
+  </section>
+
+  <section id="settingsPanel" hidden>
+    <input id="apiKey" type="password">
+    <button id="saveKey">Save</button>
+    <span id="keyStatus"></span>
+  </section>
+
+  <footer>
+    Built in Boston by <a href="https://JesseWaites.com" target="_blank" rel="noopener">Jesse Waites</a>
+  </footer>
 `;
 
 const FAKE_STYLES = [
@@ -337,6 +359,25 @@ describe("createPanelApp double start", () => {
     expect(loops[1].stop).not.toHaveBeenCalled();
     expect(falClients[1].close).not.toHaveBeenCalled();
     expect(document.getElementById("status").textContent).toBe("running");
+  });
+});
+
+describe("createPanelApp tabs", () => {
+  test("clicking a tab button shows its section and hides the others", async () => {
+    const { app } = buildApp();
+    await app.boot();
+
+    expect(document.getElementById("viewerPanel").hidden).toBe(false);
+    expect(document.getElementById("optionsPanel").hidden).toBe(true);
+    expect(document.getElementById("settingsPanel").hidden).toBe(true);
+
+    document.getElementById("tabOptions").click();
+
+    expect(document.getElementById("optionsPanel").hidden).toBe(false);
+    expect(document.getElementById("viewerPanel").hidden).toBe(true);
+    expect(document.getElementById("settingsPanel").hidden).toBe(true);
+    expect(document.getElementById("tabOptions").classList.contains("active")).toBe(true);
+    expect(document.getElementById("tabViewer").classList.contains("active")).toBe(false);
   });
 });
 
