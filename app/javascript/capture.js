@@ -36,40 +36,20 @@ export function createCapture({ onEnded } = {}) {
     stream = null;
   }
 
-  // Shared center-crop math: the largest centered square within the current
-  // video frame, as a source rect ready for drawImage.
-  function squareCropRect() {
+  // Center-crop the video to a square, then draw it at 704x704.
+  function grabFrame() {
     if (!stream || !video.videoWidth) return null;
     const side = Math.min(video.videoWidth, video.videoHeight);
     const sx = (video.videoWidth - side) / 2;
     const sy = (video.videoHeight - side) / 2;
-    return { sx, sy, side };
-  }
-
-  // Center-crop the video to a square, then draw it at 704x704.
-  function grabFrame() {
-    const rect = squareCropRect();
-    if (!rect) return null;
-    ctx.drawImage(video, rect.sx, rect.sy, rect.side, rect.side, 0, 0, SIZE, SIZE);
+    ctx.drawImage(video, sx, sy, side, side, 0, 0, SIZE, SIZE);
     return canvas.toDataURL("image/jpeg", QUALITY);
-  }
-
-  // Draw the current raw video frame, center-cropped to a square, into an
-  // external 2D context at size×size. Used for a live raw preview separate
-  // from the encoded/styled pipeline. Returns true if it drew, false if
-  // capture is inactive.
-  function drawTo(targetCtx, size = SIZE) {
-    const rect = squareCropRect();
-    if (!rect || !targetCtx) return false;
-    targetCtx.drawImage(video, rect.sx, rect.sy, rect.side, rect.side, 0, 0, size, size);
-    return true;
   }
 
   return {
     start,
     stop,
     grabFrame,
-    drawTo,
     get active() { return stream !== null; },
   };
 }
