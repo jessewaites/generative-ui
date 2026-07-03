@@ -1,15 +1,36 @@
-export function createRenderLoop({ grabFrame, send, drawResult, getParams, onFps, targetFps = 8 }) {
+export function createRenderLoop({
+  grabFrame,
+  send,
+  drawResult,
+  getParams,
+  onFps,
+  targetFps = 8,
+  now = () => performance.now(),
+  staleMs = 4000,
+}) {
   let running = false;
   let inFlight = false;
+  let sentAt = 0;
   let timer = null;
   let resultTimes = [];
 
   function tick() {
-    if (inFlight) return;
+    if (inFlight) {
+      if (now() - sentAt > staleMs) {
+        inFlight = false;
+      } else {
+        return;
+      }
+    }
     const frame = grabFrame();
     if (!frame) return;
     inFlight = true;
-    send(frame, getParams());
+    sentAt = now();
+    try {
+      send(frame, getParams());
+    } catch (err) {
+      inFlight = false;
+    }
   }
 
   function notifyResult(dataUri) {
@@ -18,10 +39,14 @@ export function createRenderLoop({ grabFrame, send, drawResult, getParams, onFps
     recordFps();
   }
 
+  function notifyError() {
+    inFlight = false;
+  }
+
   function recordFps() {
-    const now = performance.now();
-    resultTimes.push(now);
-    resultTimes = resultTimes.filter((t) => now - t <= 1000);
+    const t = now();
+    resultTimes.push(t);
+    resultTimes = resultTimes.filter((rt) => t - rt <= 1000);
     onFps?.(resultTimes.length);
   }
 
@@ -40,5 +65,5 @@ export function createRenderLoop({ grabFrame, send, drawResult, getParams, onFps
     inFlight = false;
   }
 
-  return { start, stop, tick, notifyResult, get inFlight() { return inFlight; } };
+  return { start, stop, tick, notifyResult, notifyError, get inFlight() { return inFlight; } };
 }

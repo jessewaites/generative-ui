@@ -1,7 +1,7 @@
 const SIZE = 704;
 const QUALITY = 0.5;
 
-export function createCapture() {
+export function createCapture({ onEnded } = {}) {
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;
@@ -12,6 +12,10 @@ export function createCapture() {
   const ctx = canvas.getContext("2d");
 
   let stream = null;
+
+  function handleEnded() {
+    onEnded?.();
+  }
 
   async function start(kind) {
     stop();
@@ -24,6 +28,7 @@ export function createCapture() {
     if (!video.videoWidth) {
       await new Promise((r) => video.addEventListener("loadedmetadata", r, { once: true }));
     }
+    stream.getVideoTracks().forEach((t) => t.addEventListener("ended", handleEnded, { once: true }));
   }
 
   function stop() {

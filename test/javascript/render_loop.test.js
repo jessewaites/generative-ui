@@ -41,3 +41,66 @@ describe("createRenderLoop in-flight guard", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("createRenderLoop watchdog + error recovery", () => {
+  test("watchdog reclaims a stuck frame after staleMs", () => {
+    let t = 0;
+    const now = () => t;
+    const send = vi.fn();
+    const loop = createRenderLoop({
+      grabFrame: () => "data:image/jpeg;base64,FRAME",
+      send,
+      drawResult: vi.fn(),
+      getParams: () => ({}),
+      onFps: () => {},
+      now,
+      staleMs: 4000,
+    });
+
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(loop.inFlight).toBe(true);
+
+    t = 3000;
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    t = 5000;
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("notifyError clears inFlight so the loop can send again", () => {
+    const { loop, send } = makeLoop();
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(loop.inFlight).toBe(true);
+
+    loop.notifyError();
+    expect(loop.inFlight).toBe(false);
+
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  test("a synchronous throw from send clears inFlight", () => {
+    const drawResult = vi.fn();
+    const send = vi.fn()
+      .mockImplementationOnce(() => { throw new Error("boom"); })
+      .mockImplementationOnce(() => {});
+    const loop = createRenderLoop({
+      grabFrame: () => "data:image/jpeg;base64,FRAME",
+      send,
+      drawResult,
+      getParams: () => ({}),
+      onFps: () => {},
+    });
+
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(loop.inFlight).toBe(false);
+
+    loop.tick();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});

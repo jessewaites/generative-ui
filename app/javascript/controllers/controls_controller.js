@@ -11,7 +11,7 @@ export default class extends Controller {
   ];
 
   connect() {
-    this.capture = createCapture();
+    this.capture = createCapture({ onEnded: () => this.handleSourceEnded() });
     this.ctx = this.outputTarget.getContext("2d");
     this.setStatus("ready");
     this.renderStyleButtons();
@@ -28,7 +28,10 @@ export default class extends Controller {
 
       this.falClient = createFalClient({
         onResult: (uri) => this.loop.notifyResult(uri),
-        onError: (err) => this.setStatus(`fal error: ${err?.message || err}`),
+        onError: (err) => {
+          this.loop?.notifyError();
+          this.setStatus(`fal error: ${err?.message || err}`);
+        },
       });
 
       this.loop = createRenderLoop({
@@ -52,6 +55,11 @@ export default class extends Controller {
     this.capture?.stop();
     this.fpsTarget.textContent = "0";
     this.setStatus("stopped");
+  }
+
+  handleSourceEnded() {
+    this.stop();
+    this.setStatus("source ended");
   }
 
   drawResult(uri) {
