@@ -166,5 +166,5 @@ boundaries; no extension work happens in v1.
 
 ## Prerequisites
 
-- A `FAL_KEY` from fal.ai, stored in Rails credentials or `ENV` (user is
-  obtaining this).
+- A fal.ai API key, stored in Rails credentials as top-level `FAL_API`
+  (`Rails.application.credentials.FAL_API`). Already configured.
