@@ -21,12 +21,11 @@ const DEFAULTS_MAP = {
 // Dependency-injected orchestrator for the side panel. Mirrors
 // app/javascript/controllers/controls_controller.js but as plain JS with all
 // browser/network dependencies passed in, so it can be unit tested with fakes.
-export function createPanelApp({ document, keyStore, capture, makeFalClient, makeRenderLoop, styles, filterStore, publishFrame }) {
+export function createPanelApp({ document, keyStore, capture, makeFalClient, makeRenderLoop, styles, filterStore }) {
   const els = {};
   let ctx = null;
   let falClient = null;
   let loop = null;
-  let previewRafId = null;
 
   let currentPrompt = "";
   let currentParams = { ...BASE_PARAMS };
@@ -100,28 +99,10 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   }
 
   function drawResult(uri) {
-    publishFrame?.(uri);
-  }
-
-  // Live raw preview: draws the current (unstyled) captured frame into
-  // #output on every animation frame while a session is running, so the
-  // panel shows the real page being captured. The styled result no longer
-  // lands here — see drawResult(), which broadcasts it to the stage window.
-  function startPreviewLoop() {
-    if (typeof requestAnimationFrame !== "function") return;
     if (!ctx) return;
-    const step = () => {
-      capture.drawTo?.(ctx);
-      previewRafId = requestAnimationFrame(step);
-    };
-    previewRafId = requestAnimationFrame(step);
-  }
-
-  function stopPreviewLoop() {
-    if (previewRafId !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(previewRafId);
-    }
-    previewRafId = null;
+    const img = new Image();
+    img.onload = () => ctx.drawImage(img, 0, 0, els.output.width, els.output.height);
+    img.src = uri;
   }
 
   async function saveKey() {
@@ -165,7 +146,6 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
       });
 
       loop.start();
-      startPreviewLoop();
       setStatus("running");
     } catch (err) {
       setStatus(`error: ${err.message}`);
@@ -173,7 +153,6 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   }
 
   function stop() {
-    stopPreviewLoop();
     loop?.stop();
     falClient?.close();
     capture?.stop();
@@ -263,13 +242,6 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     }
     if (els.cancelFilter) {
       els.cancelFilter.addEventListener("click", () => hideNewFilterForm());
-    }
-
-    const openViewer = el("openViewer");
-    if (openViewer && typeof chrome !== "undefined" && chrome.tabs?.create) {
-      openViewer.addEventListener("click", () =>
-        chrome.tabs.create({ url: chrome.runtime.getURL("viewer.html") })
-      );
     }
 
     setStatus("ready");
