@@ -1,5 +1,18 @@
-import { describe, expect, test } from "vitest";
-import { imageToDataUri } from "../../app/javascript/fal_client.js";
+import { describe, expect, test, vi } from "vitest";
+
+const { mockFalConfig, mockFalConnect } = vi.hoisted(() => ({
+  mockFalConfig: vi.fn(),
+  mockFalConnect: vi.fn(() => ({ send: vi.fn(), close: vi.fn() })),
+}));
+
+vi.mock("@fal-ai/client", () => ({
+  fal: {
+    config: mockFalConfig,
+    realtime: { connect: mockFalConnect },
+  },
+}));
+
+import { imageToDataUri, createFalClient } from "../../app/javascript/fal_client.js";
 
 // JPEG magic bytes FF D8 FF E0 — this is exactly the form fal's realtime WS
 // returns in result.images[0].content (raw bytes, not a base64 string).
@@ -41,5 +54,19 @@ describe("imageToDataUri", () => {
     expect(imageToDataUri({ content: JPEG_BASE64, content_type: "image/jpeg" })).toBe(
       `data:image/jpeg;base64,${JPEG_BASE64}`
     );
+  });
+});
+
+describe("createFalClient", () => {
+  test("forwards config to fal.config when provided", () => {
+    mockFalConfig.mockClear();
+    createFalClient({ onResult() {}, onError() {}, config: { proxyUrl: "/fal/proxy" } });
+    expect(mockFalConfig).toHaveBeenCalledWith({ proxyUrl: "/fal/proxy" });
+  });
+
+  test("does not call fal.config when no config is provided", () => {
+    mockFalConfig.mockClear();
+    createFalClient({ onResult() {}, onError() {} });
+    expect(mockFalConfig).not.toHaveBeenCalled();
   });
 });

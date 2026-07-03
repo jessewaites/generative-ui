@@ -2,8 +2,6 @@ import { fal } from "@fal-ai/client";
 
 const MODEL_ID = "fal-ai/flux-2/klein/realtime";
 
-fal.config({ proxyUrl: "/fal/proxy" });
-
 // A fal realtime result image arrives as a hosted URL, a base64 string, or raw
 // bytes (Uint8Array / number[] / ArrayBuffer). Normalize to a drawable data URI.
 export function imageToDataUri(image) {
@@ -26,7 +24,9 @@ function bytesToBase64(content) {
   return btoa(binary);
 }
 
-export function createFalClient({ onResult, onError }) {
+export function createFalClient({ onResult, onError, config }) {
+  if (config) fal.config(config);
+
   const connection = fal.realtime.connect(MODEL_ID, {
     onResult: (result) => {
       const uri = imageToDataUri(result?.images?.[0]);

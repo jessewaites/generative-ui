@@ -32,6 +32,7 @@ export default class extends Controller {
           this.loop?.notifyError();
           this.setStatus(`fal error: ${err?.message || err}`);
         },
+        config: { proxyUrl: "/fal/proxy" },
       });
 
       this.loop = createRenderLoop({
