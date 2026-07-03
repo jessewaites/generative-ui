@@ -61,11 +61,19 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   }
 
   async function saveKey() {
-    await keyStore.setKey(els.apiKey.value.trim());
+    const trimmed = els.apiKey.value.trim();
+    if (!trimmed) {
+      els.keyStatus.textContent = "enter a key";
+      return;
+    }
+    await keyStore.setKey(trimmed);
     els.keyStatus.textContent = "key saved ✓";
   }
 
   async function start() {
+    if (loop || falClient) {
+      stop();
+    }
     try {
       const key = await keyStore.getKey();
       if (!key) {
@@ -147,6 +155,13 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.saveKey.addEventListener("click", () => saveKey());
     els.start.addEventListener("click", () => start());
     els.stop.addEventListener("click", () => stop());
+
+    const openViewer = el("openViewer");
+    if (openViewer && typeof chrome !== "undefined" && chrome.tabs?.create) {
+      openViewer.addEventListener("click", () =>
+        chrome.tabs.create({ url: chrome.runtime.getURL("viewer.html") })
+      );
+    }
 
     setStatus("ready");
   }

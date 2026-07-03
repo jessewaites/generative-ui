@@ -22,6 +22,7 @@ export default class extends Controller {
   }
 
   async start() {
+    this.stop();
     try {
       this.setStatus("requesting source…");
       await this.capture.start(this.sourceTarget.value);

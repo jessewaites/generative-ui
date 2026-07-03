@@ -132,3 +132,69 @@ describe("createPanelApp stop", () => {
     expect(document.getElementById("status").textContent).toBe("stopped");
   });
 });
+
+describe("createPanelApp double start", () => {
+  test("calling start() twice tears down the first session before starting the second", async () => {
+    document.body.innerHTML = PANEL_HTML;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
+    const keyStore = makeFakeKeyStore("sk-abc");
+    const capture = makeFakeCapture();
+
+    const falClients = [];
+    const makeFalClient = vi.fn(() => {
+      const client = { send: vi.fn(), close: vi.fn() };
+      falClients.push(client);
+      return client;
+    });
+
+    const loops = [];
+    const makeRenderLoop = vi.fn(() => {
+      const loop = { start: vi.fn(), stop: vi.fn(), notifyResult: vi.fn(), notifyError: vi.fn() };
+      loops.push(loop);
+      return loop;
+    });
+
+    const app = createPanelApp({
+      document,
+      keyStore,
+      capture,
+      makeFalClient,
+      makeRenderLoop,
+      styles: FAKE_STYLES,
+    });
+
+    await app.boot();
+    await app.start();
+    await app.start();
+
+    expect(makeFalClient).toHaveBeenCalledTimes(2);
+    expect(makeRenderLoop).toHaveBeenCalledTimes(2);
+    expect(loops[0].stop).toHaveBeenCalledTimes(1);
+    expect(falClients[0].close).toHaveBeenCalledTimes(1);
+    expect(loops[1].stop).not.toHaveBeenCalled();
+    expect(falClients[1].close).not.toHaveBeenCalled();
+    expect(document.getElementById("status").textContent).toBe("running");
+  });
+});
+
+describe("createPanelApp saveKey", () => {
+  test("with an empty key: does not persist and shows an empty-key status", async () => {
+    const { app, keyStore } = buildApp();
+    await app.boot();
+    const setKeySpy = vi.spyOn(keyStore, "setKey");
+
+    document.getElementById("apiKey").value = "   ";
+    document.getElementById("saveKey").click();
+    await Promise.resolve();
+
+    expect(setKeySpy).not.toHaveBeenCalled();
+    expect(document.getElementById("keyStatus").textContent).toBe("enter a key");
+  });
+});
+
+describe("createPanelApp openViewer wiring", () => {
+  test("boot() does not throw when #openViewer is absent and chrome is undefined", async () => {
+    const { app } = buildApp();
+    await expect(app.boot()).resolves.not.toThrow();
+  });
+});
