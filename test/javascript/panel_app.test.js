@@ -71,7 +71,13 @@ function buildApp({ key = "", customFilters = [] } = {}) {
   const makeFalClient = vi.fn(() => falClientStub);
 
   const loopStub = { start: vi.fn(), stop: vi.fn(), notifyResult: vi.fn(), notifyError: vi.fn() };
-  const makeRenderLoop = vi.fn(() => loopStub);
+  let capturedDrawResult;
+  const makeRenderLoop = vi.fn((opts) => {
+    capturedDrawResult = opts.drawResult;
+    return loopStub;
+  });
+
+  const publishFrame = vi.fn();
 
   const app = createPanelApp({
     document,
@@ -81,9 +87,21 @@ function buildApp({ key = "", customFilters = [] } = {}) {
     makeRenderLoop,
     styles: FAKE_STYLES,
     filterStore,
+    publishFrame,
   });
 
-  return { app, keyStore, capture, makeFalClient, makeRenderLoop, falClientStub, loopStub, filterStore };
+  return {
+    app,
+    keyStore,
+    capture,
+    makeFalClient,
+    makeRenderLoop,
+    falClientStub,
+    loopStub,
+    filterStore,
+    publishFrame,
+    getDrawResult: () => capturedDrawResult,
+  };
 }
 
 describe("createPanelApp boot", () => {
@@ -345,5 +363,102 @@ describe("createPanelApp openViewer wiring", () => {
   test("boot() does not throw when #openViewer is absent and chrome is undefined", async () => {
     const { app } = buildApp();
     await expect(app.boot()).resolves.not.toThrow();
+  });
+
+  test("clicking #openViewer opens the stage as a popup window, not a tab", async () => {
+    document.body.innerHTML = PANEL_HTML + `<button id="openViewer">Fullscreen</button>`;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
+    const keyStore = makeFakeKeyStore();
+    const capture = makeFakeCapture();
+    const filterStore = makeFakeFilterStore();
+    const makeFalClient = vi.fn();
+    const makeRenderLoop = vi.fn();
+
+    const fakeChrome = {
+      runtime: { getURL: vi.fn((path) => `chrome-extension://abc/${path}`) },
+      windows: { create: vi.fn() },
+    };
+    vi.stubGlobal("chrome", fakeChrome);
+
+    try {
+      const app = createPanelApp({
+        document,
+        keyStore,
+        capture,
+        makeFalClient,
+        makeRenderLoop,
+        styles: FAKE_STYLES,
+        filterStore,
+        publishFrame: vi.fn(),
+      });
+      await app.boot();
+
+      document.getElementById("openViewer").click();
+
+      expect(fakeChrome.windows.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: "chrome-extension://abc/viewer.html",
+          type: "popup",
+        })
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("createPanelApp raw preview loop", () => {
+  test("does not throw when requestAnimationFrame is unavailable (guarded for jsdom/tests)", async () => {
+    const originalRAF = globalThis.requestAnimationFrame;
+    // eslint-disable-next-line no-undef
+    delete globalThis.requestAnimationFrame;
+    try {
+      const { app } = buildApp({ key: "sk-abc" });
+      await app.boot();
+      await expect(app.start()).resolves.not.toThrow();
+    } finally {
+      globalThis.requestAnimationFrame = originalRAF;
+    }
+  });
+
+  test("does not throw when #output has no 2D context", async () => {
+    document.body.innerHTML = PANEL_HTML;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    const keyStore = makeFakeKeyStore("sk-abc");
+    const capture = makeFakeCapture();
+    const filterStore = makeFakeFilterStore();
+    const makeFalClient = vi.fn(() => ({ send: vi.fn(), close: vi.fn() }));
+    const makeRenderLoop = vi.fn(() => ({ start: vi.fn(), stop: vi.fn(), notifyResult: vi.fn(), notifyError: vi.fn() }));
+
+    const app = createPanelApp({
+      document,
+      keyStore,
+      capture,
+      makeFalClient,
+      makeRenderLoop,
+      styles: FAKE_STYLES,
+      filterStore,
+      publishFrame: vi.fn(),
+    });
+
+    await app.boot();
+    await expect(app.start()).resolves.not.toThrow();
+  });
+});
+
+describe("createPanelApp drawResult broadcast", () => {
+  test("routes styled frames to publishFrame instead of drawing them onto #output", async () => {
+    const { app, getDrawResult, publishFrame } = buildApp({ key: "sk-abc" });
+    await app.boot();
+    await app.start();
+
+    const drawResult = getDrawResult();
+    const ctxDrawImage = document.getElementById("output").getContext("2d").drawImage;
+    ctxDrawImage.mockClear();
+
+    drawResult("data:image/jpeg;base64,STYLED");
+
+    expect(publishFrame).toHaveBeenCalledWith("data:image/jpeg;base64,STYLED");
+    expect(ctxDrawImage).not.toHaveBeenCalled();
   });
 });
