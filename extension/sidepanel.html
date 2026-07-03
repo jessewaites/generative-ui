@@ -37,6 +37,15 @@
     font-size: 12px;
     color: #a3a3a3;
   }
+  .toggle-bar {
+    padding: 10px 12px;
+    border-bottom: 1px solid #262626;
+  }
+  .toggle-btn {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
   .tab-bar {
     display: flex;
     border-bottom: 1px solid #262626;
@@ -169,9 +178,10 @@
   .style-btn {
     position: relative;
   }
-  .style-btn.active {
+  .style-btn.active button {
     border-color: #f59e0b;
     color: #f59e0b;
+    background: rgba(245, 158, 11, 0.12);
   }
   .style-btn .remove {
     position: absolute;
@@ -238,6 +248,10 @@
     <span id="fps-wrap"><span id="fps">0</span> fps</span>
   </header>
 
+  <div class="toggle-bar">
+    <button id="toggle" class="primary toggle-btn" type="button">Start</button>
+  </div>
+
   <nav class="tab-bar">
     <button id="tabViewer" class="tab-btn active" type="button">Viewer</button>
     <button id="tabOptions" class="tab-btn" type="button">Options</button>
@@ -248,11 +262,6 @@
     <section id="viewerPanel" class="tab-panel">
       <div id="canvas-wrap">
         <canvas id="output" width="704" height="704"></canvas>
-      </div>
-
-      <div class="btn-row">
-        <button id="start" class="primary">Start</button>
-        <button id="stop">Stop</button>
       </div>
     </section>
 

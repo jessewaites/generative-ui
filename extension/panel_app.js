@@ -31,6 +31,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   let currentParams = { ...BASE_PARAMS };
   let customFilters = [];
   let activeFilterId = null;
+  let running = false;
 
   function el(id) {
     return document.getElementById(id);
@@ -115,6 +116,10 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.keyStatus.textContent = "key saved ✓";
   }
 
+  function setToggleLabel(text) {
+    if (els.toggle) els.toggle.textContent = text;
+  }
+
   async function start() {
     if (loop || falClient) {
       stop();
@@ -146,8 +151,12 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
       });
 
       loop.start();
+      running = true;
+      setToggleLabel("Stop");
       setStatus("running");
     } catch (err) {
+      running = false;
+      setToggleLabel("Start");
       setStatus(`error: ${err.message}`);
     }
   }
@@ -157,12 +166,22 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     falClient?.close();
     capture?.stop();
     els.fps.textContent = "0";
+    running = false;
+    setToggleLabel("Start");
     setStatus("stopped");
   }
 
   function handleSourceEnded() {
     stop();
     setStatus("source ended");
+  }
+
+  function toggleStartStop() {
+    if (running) {
+      stop();
+    } else {
+      start();
+    }
   }
 
   async function loadCustomFilters() {
@@ -215,8 +234,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.apiKey = el("apiKey");
     els.saveKey = el("saveKey");
     els.keyStatus = el("keyStatus");
-    els.start = el("start");
-    els.stop = el("stop");
+    els.toggle = el("toggle");
     els.styles = el("styles");
     els.newFilter = el("newFilter");
     els.newFilterForm = el("newFilterForm");
@@ -243,7 +261,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     await loadCustomFilters();
     renderStyleButtons();
 
-    const defaultStyle = allFilters()[0];
+    const defaultStyle = allFilters().find((s) => s.id === "felt-craft") ?? allFilters()[0];
     if (defaultStyle) {
       applyStyle(defaultStyle);
     } else {
@@ -251,8 +269,9 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     }
 
     els.saveKey.addEventListener("click", () => saveKey());
-    els.start.addEventListener("click", () => start());
-    els.stop.addEventListener("click", () => stop());
+    if (els.toggle) {
+      els.toggle.addEventListener("click", () => toggleStartStop());
+    }
 
     if (els.tabViewer) {
       els.tabViewer.addEventListener("click", () => switchTab("Viewer"));

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createPanelApp } from "../../extension/panel_app.js";
+import { STYLES } from "../../app/javascript/styles.js";
 
 const PANEL_HTML = `
   <header>
@@ -7,6 +8,10 @@ const PANEL_HTML = `
     <span id="status"></span>
     <span id="fps"></span>
   </header>
+
+  <div class="toggle-bar">
+    <button id="toggle" class="primary toggle-btn" type="button">Start</button>
+  </div>
 
   <nav class="tab-bar">
     <button id="tabViewer" class="tab-btn active" type="button">Viewer</button>
@@ -16,8 +21,6 @@ const PANEL_HTML = `
 
   <section id="viewerPanel">
     <canvas id="output" width="704" height="704"></canvas>
-    <button id="start">Start</button>
-    <button id="stop">Stop</button>
   </section>
 
   <section id="optionsPanel" hidden>
@@ -204,6 +207,61 @@ describe("createPanelApp applyStyle", () => {
     app.applyStyle(FAKE_STYLES[0]);
     expect(app.getParams().output_feedback_strength).toBe(1);
   });
+
+  test("marks the selected style's button active and clears the others; re-renders preserve it", async () => {
+    const { app } = buildApp();
+    await app.boot();
+
+    const wraps = () => document.querySelectorAll("#styles .style-btn");
+    // boot() falls back to allFilters()[0] (FAKE_STYLES has no felt-craft id)
+    expect(wraps()[0].classList.contains("active")).toBe(true);
+    expect(wraps()[1].classList.contains("active")).toBe(false);
+
+    app.applyStyle(FAKE_STYLES[1]);
+
+    expect(wraps()[0].classList.contains("active")).toBe(false);
+    expect(wraps()[1].classList.contains("active")).toBe(true);
+
+    app.applyStyle(FAKE_STYLES[0]);
+
+    expect(wraps()[0].classList.contains("active")).toBe(true);
+    expect(wraps()[1].classList.contains("active")).toBe(false);
+  });
+});
+
+describe("createPanelApp default style on boot", () => {
+  test("boot() defaults to Felt Craft: marks its button active and applies its prompt", async () => {
+    document.body.innerHTML = PANEL_HTML;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
+    const keyStore = makeFakeKeyStore();
+    const capture = makeFakeCapture();
+    const filterStore = makeFakeFilterStore();
+    const makeFalClient = vi.fn(() => ({ send: vi.fn(), close: vi.fn() }));
+    const makeRenderLoop = vi.fn(() => ({ start: vi.fn(), stop: vi.fn(), notifyResult: vi.fn(), notifyError: vi.fn() }));
+
+    const app = createPanelApp({
+      document,
+      keyStore,
+      capture,
+      makeFalClient,
+      makeRenderLoop,
+      styles: STYLES,
+      filterStore,
+    });
+
+    await app.boot();
+
+    const feltCraft = STYLES.find((s) => s.id === "felt-craft");
+    expect(feltCraft).toBeTruthy();
+    expect(app.getParams().prompt).toBe(feltCraft.prompt);
+
+    const wraps = document.querySelectorAll("#styles .style-btn");
+    expect(wraps[0].classList.contains("active")).toBe(true);
+    expect(wraps[0].querySelector("button").textContent).toBe("Felt Craft");
+    for (const wrap of Array.from(wraps).slice(1)) {
+      expect(wrap.classList.contains("active")).toBe(false);
+    }
+  });
 });
 
 describe("createPanelApp new filter form", () => {
@@ -297,6 +355,7 @@ describe("createPanelApp start", () => {
     expect(makeRenderLoop).toHaveBeenCalledTimes(1);
     expect(loopStub.start).toHaveBeenCalledTimes(1);
     expect(document.getElementById("status").textContent).toBe("running");
+    expect(document.getElementById("toggle").textContent).toBe("Stop");
   });
 });
 
@@ -313,6 +372,55 @@ describe("createPanelApp stop", () => {
     expect(capture.stop).toHaveBeenCalledTimes(1);
     expect(document.getElementById("fps").textContent).toBe("0");
     expect(document.getElementById("status").textContent).toBe("stopped");
+    expect(document.getElementById("toggle").textContent).toBe("Start");
+  });
+});
+
+describe("createPanelApp toggle button", () => {
+  test("clicking #toggle when stopped starts a session and flips the label to Stop", async () => {
+    const { app, capture, makeFalClient, makeRenderLoop, loopStub } = buildApp({ key: "sk-abc" });
+    await app.boot();
+
+    const toggle = document.getElementById("toggle");
+    expect(toggle.textContent).toBe("Start");
+
+    toggle.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(capture.start).toHaveBeenCalledWith("screen");
+    expect(makeFalClient).toHaveBeenCalledTimes(1);
+    expect(makeRenderLoop).toHaveBeenCalledTimes(1);
+    expect(loopStub.start).toHaveBeenCalledTimes(1);
+    expect(toggle.textContent).toBe("Stop");
+  });
+
+  test("clicking #toggle again while running stops the session and resets the label to Start", async () => {
+    const { app, capture, loopStub, falClientStub } = buildApp({ key: "sk-abc" });
+    await app.boot();
+
+    const toggle = document.getElementById("toggle");
+    toggle.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(toggle.textContent).toBe("Stop");
+
+    toggle.click();
+
+    expect(loopStub.stop).toHaveBeenCalledTimes(1);
+    expect(falClientStub.close).toHaveBeenCalledTimes(1);
+    expect(capture.stop).toHaveBeenCalledTimes(1);
+    expect(toggle.textContent).toBe("Start");
+  });
+
+  test("clicking #toggle with no key never flips it to Stop", async () => {
+    const { app, capture } = buildApp({ key: "" });
+    await app.boot();
+
+    const toggle = document.getElementById("toggle");
+    toggle.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(capture.start).not.toHaveBeenCalled();
+    expect(toggle.textContent).toBe("Start");
   });
 });
 
@@ -359,6 +467,7 @@ describe("createPanelApp double start", () => {
     expect(loops[1].stop).not.toHaveBeenCalled();
     expect(falClients[1].close).not.toHaveBeenCalled();
     expect(document.getElementById("status").textContent).toBe("running");
+    expect(document.getElementById("toggle").textContent).toBe("Stop");
   });
 });
 

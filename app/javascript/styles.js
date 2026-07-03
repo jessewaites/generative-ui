@@ -11,7 +11,7 @@ export const STYLES = [
   { id: "toy-story", label: "Toy Story",
     prompt: "Re-render this exact webpage in Pixar Toy Story 3D render style: keep the identical layout — every panel, button, image, and line of text stays in its original position and stays readable — and change only the surfaces and materials to glossy molded plastic toys under warm cinematic lighting. Don't rearrange, add, or remove anything." },
   { id: "lego", label: "LEGO",
-    prompt: "Re-render this exact webpage in LEGO bricks: keep the identical layout — every panel, button, image, and line of text stays in its original position and stays readable — and change only the surfaces and materials to studded plastic bricks, plates, and minifigure pieces in bright molded colors. Don't rearrange, add, or remove anything." },
+    prompt: "Re-render this exact webpage as if built entirely from LEGO: turn the backgrounds, panels, and buttons into studded plastic LEGO bricks and plates in bright molded colors, but keep every piece of text, every icon, and every logo perfectly crisp and legible — print them cleanly onto smooth flat LEGO tiles in their exact original positions. Preserve the identical page layout; don't rearrange, add, or remove anything." },
   { id: "oil-painting", label: "Oil Painting",
     prompt: "Re-render this exact webpage in an oil painting: keep the identical layout — every panel, button, image, and line of text stays in its original position and stays readable — and change only the surfaces and materials to thick visible brushstrokes and rich impasto with painterly light. Don't rearrange, add, or remove anything." },
   { id: "watercolor", label: "Watercolor",
