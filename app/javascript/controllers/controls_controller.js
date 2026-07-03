@@ -1,6 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 import { createCapture } from "../capture";
 import { createFalClient } from "../fal_client";
+import { createRenderLoop } from "../render_loop";
 
 export default class extends Controller {
   static targets = [
@@ -10,11 +11,8 @@ export default class extends Controller {
 
   connect() {
     this.capture = createCapture();
-    this.previewTimer = null;
+    this.ctx = this.outputTarget.getContext("2d");
     this.setStatus("ready");
-
-    // Dev proof: run `window.feltTestFal()` in the console after starting a source.
-    window.feltTestFal = () => this.testFal();
   }
 
   disconnect() {
@@ -25,51 +23,48 @@ export default class extends Controller {
     try {
       this.setStatus("requesting source…");
       await this.capture.start(this.sourceTarget.value);
-      this.setStatus("previewing raw feed");
-      this.startPreview();
+
+      this.falClient = createFalClient({
+        onResult: (uri) => this.loop.notifyResult(uri),
+        onError: (err) => this.setStatus(`fal error: ${err?.message || err}`),
+      });
+
+      this.loop = createRenderLoop({
+        grabFrame: () => this.capture.grabFrame(),
+        send: (frame, params) => this.falClient.send(frame, params),
+        drawResult: (uri) => this.drawResult(uri),
+        getParams: () => this.params(),
+        onFps: (n) => { this.fpsTarget.textContent = String(n); },
+      });
+
+      this.loop.start();
+      this.setStatus("running");
     } catch (err) {
       this.setStatus(`error: ${err.message}`);
     }
   }
 
   stop() {
-    if (this.previewTimer) cancelAnimationFrame(this.previewTimer);
-    this.previewTimer = null;
+    this.loop?.stop();
+    this.falClient?.close();
     this.capture?.stop();
+    this.fpsTarget.textContent = "0";
     this.setStatus("stopped");
   }
 
-  // Temporary raw-feed preview (replaced by the AI render loop in Task 6).
-  startPreview() {
-    const ctx = this.outputTarget.getContext("2d");
-    const tick = () => {
-      const uri = this.capture.grabFrame();
-      if (uri) {
-        const img = new Image();
-        img.onload = () => ctx.drawImage(img, 0, 0, 704, 704);
-        img.src = uri;
-      }
-      this.previewTimer = requestAnimationFrame(tick);
-    };
-    tick();
+  drawResult(uri) {
+    const img = new Image();
+    img.onload = () => this.ctx.drawImage(img, 0, 0, 704, 704);
+    img.src = uri;
   }
 
-  // One-shot: grab a frame, send it once, draw whatever fal returns.
-  testFal() {
-    const uri = this.capture.grabFrame();
-    if (!uri) { this.setStatus("no frame — start a source first"); return; }
-    const ctx = this.outputTarget.getContext("2d");
-    const client = createFalClient({
-      onResult: (resultUri) => {
-        const img = new Image();
-        img.onload = () => { ctx.drawImage(img, 0, 0, 704, 704); this.setStatus("fal round-trip OK"); };
-        img.src = resultUri;
-        client.close();
-      },
-      onError: (err) => this.setStatus(`fal error: ${err?.message || err}`),
-    });
-    this.setStatus("sent one frame to fal…");
-    client.send(uri, { prompt: "Turn this into a watercolor painting", num_inference_steps: 3 });
+  params() {
+    return {
+      prompt: this.promptTarget.value || "Turn this into a watercolor painting",
+      num_inference_steps: Number(this.stepsTarget.value),
+      output_feedback_strength: Number(this.feedbackTarget.value),
+      schedule_mu: Number(this.scheduleMuTarget.value),
+    };
   }
 
   updateSliderLabel(event) {
