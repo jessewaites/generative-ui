@@ -77,6 +77,8 @@ function buildApp({ key = "", customFilters = [] } = {}) {
     return loopStub;
   });
 
+  const publishFrame = vi.fn();
+
   const app = createPanelApp({
     document,
     keyStore,
@@ -85,6 +87,7 @@ function buildApp({ key = "", customFilters = [] } = {}) {
     makeRenderLoop,
     styles: FAKE_STYLES,
     filterStore,
+    publishFrame,
   });
 
   return {
@@ -96,6 +99,7 @@ function buildApp({ key = "", customFilters = [] } = {}) {
     falClientStub,
     loopStub,
     filterStore,
+    publishFrame,
     getDrawResult: () => capturedDrawResult,
   };
 }
@@ -355,7 +359,65 @@ describe("createPanelApp saveKey", () => {
   });
 });
 
-describe("createPanelApp drawResult", () => {
+describe("createPanelApp openViewer wiring", () => {
+  test("boot() does not throw when #openViewer is absent and chrome is undefined", async () => {
+    const { app } = buildApp();
+    await expect(app.boot()).resolves.not.toThrow();
+  });
+
+  test("clicking #openViewer opens the AI stage as a tab, not a popup window", async () => {
+    document.body.innerHTML = PANEL_HTML + `<button id="openViewer">Open AI view</button>`;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
+    const keyStore = makeFakeKeyStore();
+    const capture = makeFakeCapture();
+    const filterStore = makeFakeFilterStore();
+    const makeFalClient = vi.fn();
+    const makeRenderLoop = vi.fn();
+
+    const fakeChrome = {
+      runtime: { getURL: vi.fn((path) => `chrome-extension://abc/${path}`) },
+      tabs: { create: vi.fn() },
+    };
+    vi.stubGlobal("chrome", fakeChrome);
+
+    try {
+      const app = createPanelApp({
+        document,
+        keyStore,
+        capture,
+        makeFalClient,
+        makeRenderLoop,
+        styles: FAKE_STYLES,
+        filterStore,
+        publishFrame: vi.fn(),
+      });
+      await app.boot();
+
+      document.getElementById("openViewer").click();
+
+      expect(fakeChrome.tabs.create).toHaveBeenCalledWith({
+        url: "chrome-extension://abc/viewer.html",
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("createPanelApp raw preview loop", () => {
+  test("does not throw when requestAnimationFrame is unavailable (guarded for jsdom/tests)", async () => {
+    const originalRAF = globalThis.requestAnimationFrame;
+    // eslint-disable-next-line no-undef
+    delete globalThis.requestAnimationFrame;
+    try {
+      const { app } = buildApp({ key: "sk-abc" });
+      await app.boot();
+      await expect(app.start()).resolves.not.toThrow();
+    } finally {
+      globalThis.requestAnimationFrame = originalRAF;
+    }
+  });
+
   test("does not throw when #output has no 2D context", async () => {
     document.body.innerHTML = PANEL_HTML;
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -373,40 +435,27 @@ describe("createPanelApp drawResult", () => {
       makeRenderLoop,
       styles: FAKE_STYLES,
       filterStore,
+      publishFrame: vi.fn(),
     });
 
     await app.boot();
     await expect(app.start()).resolves.not.toThrow();
-    expect(() => app.drawResult("data:image/jpeg;base64,STYLED")).not.toThrow();
   });
+});
 
-  test("wires the styled frame into an Image whose onload draws it onto #output", async () => {
-    const { app, getDrawResult } = buildApp({ key: "sk-abc" });
+describe("createPanelApp drawResult broadcast", () => {
+  test("routes styled frames to publishFrame instead of drawing them onto #output", async () => {
+    const { app, getDrawResult, publishFrame } = buildApp({ key: "sk-abc" });
     await app.boot();
     await app.start();
 
     const drawResult = getDrawResult();
-    const ctx = document.getElementById("output").getContext("2d");
-    ctx.drawImage.mockClear();
+    const ctxDrawImage = document.getElementById("output").getContext("2d").drawImage;
+    ctxDrawImage.mockClear();
 
-    // jsdom doesn't actually decode data: URIs (no onload fires here), so
-    // drive the Image's onload handler directly to verify the wiring draws
-    // onto the real #output canvas at its full width/height.
-    let capturedImg;
-    const OriginalImage = globalThis.Image;
-    globalThis.Image = class extends OriginalImage {
-      constructor(...args) {
-        super(...args);
-        capturedImg = this;
-      }
-    };
-    try {
-      drawResult("data:image/jpeg;base64,STYLED");
-      capturedImg.onload();
-    } finally {
-      globalThis.Image = OriginalImage;
-    }
+    drawResult("data:image/jpeg;base64,STYLED");
 
-    expect(ctx.drawImage).toHaveBeenCalledWith(capturedImg, 0, 0, 704, 704);
+    expect(publishFrame).toHaveBeenCalledWith("data:image/jpeg;base64,STYLED");
+    expect(ctxDrawImage).not.toHaveBeenCalled();
   });
 });

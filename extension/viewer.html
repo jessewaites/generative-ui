@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Felt — Stage</title>
+<style>
+  :root {
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #000;
+    color: #e5e5e5;
+    font-size: 13px;
+  }
+
+  /* ---------- stage ---------- */
+  #stageWrap {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas#stage {
+    display: block;
+    height: 100vh;
+    width: 100vh;
+    max-width: 100vw;
+    max-height: 100vw;
+    image-rendering: auto;
+    background: #000;
+  }
+
+  /* ---------- label (top-left) ---------- */
+  #label {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(10, 10, 10, 0.55);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  /* ---------- waiting overlay ---------- */
+  #waiting {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    color: #a3a3a3;
+    z-index: 10;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div id="stageWrap">
+    <canvas id="stage" width="704" height="704"></canvas>
+  </div>
+
+  <div id="label">Felt</div>
+
+  <div id="waiting">Waiting for Felt… start it in the side panel</div>
+
+  <script src="stage.js"></script>
+</body>
+</html>

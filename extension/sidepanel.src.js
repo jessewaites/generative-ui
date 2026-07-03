@@ -15,6 +15,10 @@ document.addEventListener("DOMContentLoaded", () => {
     onEnded: () => app.handleSourceEnded(),
   });
 
+  // Styled frames are broadcast off this page entirely — the stage window
+  // (viewer.html + stage.js) listens on the same channel and draws them big.
+  const channel = new BroadcastChannel("felt-stream");
+
   app = createPanelApp({
     document,
     keyStore,
@@ -23,6 +27,7 @@ document.addEventListener("DOMContentLoaded", () => {
     makeRenderLoop: createRenderLoop,
     styles: STYLES,
     filterStore,
+    publishFrame: (uri) => channel.postMessage(uri),
   });
 
   app.boot();
