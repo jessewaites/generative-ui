@@ -11,6 +11,7 @@ const PANEL_HTML = `
 
   <div class="toggle-bar">
     <button id="toggle" class="primary toggle-btn" type="button">Start</button>
+    <button id="shuffle" class="secondary-btn toggle-btn" type="button">🔀 Shuffle</button>
   </div>
 
   <nav class="tab-bar">
@@ -468,6 +469,50 @@ describe("createPanelApp double start", () => {
     expect(falClients[1].close).not.toHaveBeenCalled();
     expect(document.getElementById("status").textContent).toBe("running");
     expect(document.getElementById("toggle").textContent).toBe("Stop");
+  });
+});
+
+describe("createPanelApp shuffle button", () => {
+  test("clicking #shuffle applies a different filter, updates the active highlight, and changes the prompt", async () => {
+    const { app } = buildApp({
+      customFilters: [{ id: "custom-0", label: "My Filter", prompt: "my custom prompt" }],
+    });
+    await app.boot();
+
+    // boot() falls back to allFilters()[0] (FAKE_STYLES has no felt-craft id),
+    // so the current filter is "a" (prompt "prompt a").
+    expect(app.getParams().prompt).toBe("prompt a");
+
+    // allFilters() here is [a, b, custom-0]; excluding "a" leaves [b, custom-0].
+    // Stub Math.random so the pick is deterministic: index 1 -> custom-0.
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0.9);
+    try {
+      document.getElementById("shuffle").click();
+    } finally {
+      randomSpy.mockRestore();
+    }
+
+    expect(app.getParams().prompt).toBe("my custom prompt");
+    expect(app.getParams().prompt).not.toBe("prompt a");
+
+    const wraps = document.querySelectorAll("#styles .style-btn");
+    expect(wraps[0].classList.contains("active")).toBe(false); // "a"
+    expect(wraps[1].classList.contains("active")).toBe(false); // "b"
+    expect(wraps[2].classList.contains("active")).toBe(true); // "custom-0"
+  });
+
+  test("clicking #shuffle repeatedly never re-applies the currently-selected filter", async () => {
+    const { app } = buildApp({
+      customFilters: [{ id: "custom-0", label: "My Filter", prompt: "my custom prompt" }],
+    });
+    await app.boot();
+
+    for (let i = 0; i < 10; i++) {
+      const before = app.getParams().prompt;
+      document.getElementById("shuffle").click();
+      const after = app.getParams().prompt;
+      expect(after).not.toBe(before);
+    }
   });
 });
 

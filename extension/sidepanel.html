@@ -38,13 +38,23 @@
     color: #a3a3a3;
   }
   .toggle-bar {
+    display: flex;
+    gap: 8px;
     padding: 10px 12px;
     border-bottom: 1px solid #262626;
   }
   .toggle-btn {
-    width: 100%;
+    flex: 1;
     padding: 10px 12px;
     font-size: 13px;
+  }
+  .secondary-btn {
+    background: #1a1a1a;
+    border-color: #333;
+    color: #e5e5e5;
+  }
+  .secondary-btn:hover {
+    background: #262626;
   }
   .tab-bar {
     display: flex;
@@ -250,6 +260,7 @@
 
   <div class="toggle-bar">
     <button id="toggle" class="primary toggle-btn" type="button">Start</button>
+    <button id="shuffle" class="secondary-btn toggle-btn" type="button">🔀 Shuffle</button>
   </div>
 
   <nav class="tab-bar">

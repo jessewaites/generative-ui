@@ -31,6 +31,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   let currentParams = { ...BASE_PARAMS };
   let customFilters = [];
   let activeFilterId = null;
+  let currentFilterId = null;
   let running = false;
 
   function el(id) {
@@ -82,6 +83,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   function applyStyle(style) {
     currentPrompt = style.prompt;
     activeFilterId = style.id;
+    currentFilterId = style.id;
     currentParams = { ...BASE_PARAMS };
     const d = style.defaults ?? {};
     for (const [key, value] of Object.entries(d)) {
@@ -90,6 +92,19 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
       currentParams[paramKey] = value;
     }
     renderStyleButtons();
+  }
+
+  // Picks a random filter (built-in + custom) that isn't the currently
+  // selected one and applies it, so users can cycle looks mid-recording
+  // without opening Options. If there's only one filter total, just
+  // (re)apply it.
+  function shuffleFilter() {
+    const filters = allFilters();
+    if (filters.length === 0) return;
+    const candidates = filters.filter((f) => f.id !== currentFilterId);
+    const pool = candidates.length > 0 ? candidates : filters;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    applyStyle(pick);
   }
 
   function getParams() {
@@ -235,6 +250,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.saveKey = el("saveKey");
     els.keyStatus = el("keyStatus");
     els.toggle = el("toggle");
+    els.shuffle = el("shuffle");
     els.styles = el("styles");
     els.newFilter = el("newFilter");
     els.newFilterForm = el("newFilterForm");
@@ -272,6 +288,9 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     if (els.toggle) {
       els.toggle.addEventListener("click", () => toggleStartStop());
     }
+    if (els.shuffle) {
+      els.shuffle.addEventListener("click", () => shuffleFilter());
+    }
 
     if (els.tabViewer) {
       els.tabViewer.addEventListener("click", () => switchTab("Viewer"));
@@ -297,5 +316,5 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     setStatus("ready");
   }
 
-  return { boot, start, stop, handleSourceEnded, applyStyle, getParams, drawResult };
+  return { boot, start, stop, handleSourceEnded, applyStyle, shuffleFilter, getParams, drawResult };
 }
