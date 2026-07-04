@@ -85,6 +85,18 @@ Jesse handles: the **$5 developer account** (needs 2FA on the Google account), t
 - **Nice-to-haves discussed, not built:** wider (non-square) capture so more of the page shows; fal `enable_interpolation` for smoother motion; a `feedback: ~0.95` middle-ground for Felt if it flickers now (we removed its `0.9` because it made scrolling stick — Wood at 1.0 tracks great, Felt now matches).
 - **Cosmetic:** fal logs a "default token provider is deprecated" `console.warn` — harmless; could silence later with a `tokenProvider`.
 
+## Security (audited 2026-07-03 — PASSED)
+
+Full line-by-line audit of `extension/` + the built bundle. **Verdict: user's fal key is NOT leaked; safe to submit. No Critical/Important findings.**
+- Key lives only in `chrome.storage.local` (extension's isolated origin). **No content scripts / no web_accessible_resources / no main-world injection** → captured websites cannot read the key or extension memory. This is the key isolation property.
+- Raw key sent ONLY to `https://rest.fal.ai/tokens/` (HTTPS) to mint a 120s JWT; the `wss://fal.run` websocket uses the JWT, not the key. Never logged, never in the DOM as text, never hardcoded (only dummy `test-key` in tests).
+- No XSS (custom-filter input via `textContent`, not `innerHTML`). Minimal permissions (`sidePanel`, `storage`, `rest.fal.ai` only). All egress to fal.ai only — no analytics, no our-server.
+- **Data-flow for store disclosures:** "Website content" (captured tab frames) + "Authentication information" (user's own fal key) → fal.ai only, to provide the feature. Developer collects nothing.
+
+**Two OPTIONAL hardenings to address on return (not blockers):**
+- **M1** — `panel_app.js` re-populates the actual saved key into the `#apiKey` password field (`~line 298`). It's masked, but the value is in the DOM. Nicer to show a "saved ✓" state / masked placeholder instead of the real value.
+- **M2** — add an explicit `content_security_policy` with `connect-src https://rest.fal.ai wss://fal.run` to lock network egress (currently MV3 default CSP, which is safe but doesn't restrict connect-src).
+
 ## Hard-won decisions (do NOT redo)
 
 - **Chrome side panels are right-only**, and the main tab area is the captured surface — so we **cannot** overlay the AI on the same tab (feedback loop: it'd capture its own output). The AI therefore lives in the (resizable) side panel; the real page is the tab. We tried a mirror/broadcast-to-a-separate-window/AI-in-main-tab model (`07cdb2b`, `091b096`) — the broadcast to a separate window/tab didn't work reliably and Jesse didn't like the split. **Reverted and settled on single-panel AI view.** Don't rebuild the window/mirror stuff.
