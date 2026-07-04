@@ -18,6 +18,12 @@ const DEFAULTS_MAP = {
   scheduleMu: "schedule_mu",
 };
 
+// The demo opens on "Felt" (the default style) and the first couple of
+// Shuffle presses walk through a scripted sequence before handing off to
+// random picks, so the live demo always shows Felt -> Wood -> Claymation ->
+// random... regardless of how Math.random() would have shuffled otherwise.
+const SHUFFLE_OPENERS = ["wood", "claymation"];
+
 // Dependency-injected orchestrator for the side panel. Mirrors
 // app/javascript/controllers/controls_controller.js but as plain JS with all
 // browser/network dependencies passed in, so it can be unit tested with fakes.
@@ -33,6 +39,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   let activeFilterId = null;
   let currentFilterId = null;
   let running = false;
+  let shuffleStep = 0;
 
   function el(id) {
     return document.getElementById(id);
@@ -98,9 +105,27 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
   // selected one and applies it, so users can cycle looks mid-recording
   // without opening Options. If there's only one filter total, just
   // (re)apply it.
+  //
+  // The first couple of presses are scripted (see SHUFFLE_OPENERS) so the
+  // live demo reliably shows Felt -> Wood -> Claymation before handing off
+  // to genuinely random picks. shuffleStep lives in this closure, so it
+  // resets naturally every time createPanelApp() is called (fresh launch).
   function shuffleFilter() {
     const filters = allFilters();
     if (filters.length === 0) return;
+
+    while (shuffleStep < SHUFFLE_OPENERS.length) {
+      const scriptedId = SHUFFLE_OPENERS[shuffleStep];
+      shuffleStep += 1;
+      const scripted = filters.find((f) => f.id === scriptedId);
+      if (scripted) {
+        applyStyle(scripted);
+        return;
+      }
+      // Scripted id isn't in the current filter list (e.g. removed) — skip
+      // it and fall through to the next scripted id, or to random below.
+    }
+
     const candidates = filters.filter((f) => f.id !== currentFilterId);
     const pool = candidates.length > 0 ? candidates : filters;
     const pick = pool[Math.floor(Math.random() * pool.length)];

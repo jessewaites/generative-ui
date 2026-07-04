@@ -472,6 +472,87 @@ describe("createPanelApp double start", () => {
   });
 });
 
+// Builds an app wired to the real STYLES list (which includes "wood" and
+// "claymation") rather than FAKE_STYLES, so the scripted shuffle openers
+// have something to find.
+function buildRealApp({ key = "" } = {}) {
+  document.body.innerHTML = PANEL_HTML;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
+  const keyStore = makeFakeKeyStore(key);
+  const capture = makeFakeCapture();
+  const filterStore = makeFakeFilterStore();
+  const makeFalClient = vi.fn(() => ({ send: vi.fn(), close: vi.fn() }));
+  const makeRenderLoop = vi.fn(() => ({ start: vi.fn(), stop: vi.fn(), notifyResult: vi.fn(), notifyError: vi.fn() }));
+
+  const app = createPanelApp({
+    document,
+    keyStore,
+    capture,
+    makeFalClient,
+    makeRenderLoop,
+    styles: STYLES,
+    filterStore,
+  });
+
+  return { app };
+}
+
+describe("createPanelApp shuffle scripted openers", () => {
+  test("launches on Felt Craft, then the first shuffle press selects Wood", async () => {
+    const { app } = buildRealApp();
+    await app.boot();
+
+    const feltCraft = STYLES.find((s) => s.id === "felt-craft");
+    const wood = STYLES.find((s) => s.id === "wood");
+    expect(app.getParams().prompt).toBe(feltCraft.prompt);
+
+    document.getElementById("shuffle").click();
+
+    expect(app.getParams().prompt).toBe(wood.prompt);
+  });
+
+  test("the second shuffle press selects Claymation", async () => {
+    const { app } = buildRealApp();
+    await app.boot();
+
+    const claymation = STYLES.find((s) => s.id === "claymation");
+    document.getElementById("shuffle").click(); // consumes the "wood" opener
+    document.getElementById("shuffle").click();
+
+    expect(app.getParams().prompt).toBe(claymation.prompt);
+  });
+
+  test("the third shuffle press onward is random and never re-applies the currently-selected filter", async () => {
+    const { app } = buildRealApp();
+    await app.boot();
+
+    document.getElementById("shuffle").click(); // wood (scripted)
+    document.getElementById("shuffle").click(); // claymation (scripted)
+
+    // Stub Math.random so the third press's pick is deterministic and prove
+    // it's no longer following the scripted sequence.
+    const randomSpy = vi.spyOn(Math, "random").mockReturnValue(0);
+    let afterThird;
+    try {
+      const before = app.getParams().prompt;
+      document.getElementById("shuffle").click();
+      afterThird = app.getParams().prompt;
+      expect(afterThird).not.toBe(before);
+    } finally {
+      randomSpy.mockRestore();
+    }
+
+    // From here on it's the same "never repeats current" random behavior
+    // as the pre-existing shuffle tests, using real (unstubbed) randomness.
+    for (let i = 0; i < 10; i++) {
+      const before = app.getParams().prompt;
+      document.getElementById("shuffle").click();
+      const after = app.getParams().prompt;
+      expect(after).not.toBe(before);
+    }
+  });
+});
+
 describe("createPanelApp shuffle button", () => {
   test("clicking #shuffle applies a different filter, updates the active highlight, and changes the prompt", async () => {
     const { app } = buildApp({
