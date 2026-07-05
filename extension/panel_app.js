@@ -27,7 +27,7 @@ const SHUFFLE_OPENERS = ["wood", "claymation"];
 // Dependency-injected orchestrator for the side panel. Mirrors
 // app/javascript/controllers/controls_controller.js but as plain JS with all
 // browser/network dependencies passed in, so it can be unit tested with fakes.
-export function createPanelApp({ document, keyStore, capture, makeFalClient, makeRenderLoop, styles, filterStore }) {
+export function createPanelApp({ document, keyStore, capture, makeFalClient, makeRenderLoop, styles, filterStore, sourceStore, openHelpTab }) {
   const els = {};
   let ctx = null;
   let falClient = null;
@@ -171,7 +171,7 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
         return;
       }
 
-      await capture.start("screen");
+      await capture.start(els.source?.value || "screen");
 
       falClient = makeFalClient({
         onResult: (uri) => loop.notifyResult(uri),
@@ -271,7 +271,9 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     els.status = el("status");
     els.fps = el("fps");
     els.output = el("output");
+    els.source = el("source");
     els.apiKey = el("apiKey");
+    els.grantCamera = el("grantCamera");
     els.saveKey = el("saveKey");
     els.keyStatus = el("keyStatus");
     els.toggle = el("toggle");
@@ -299,6 +301,10 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
       els.keyStatus.textContent = "key saved ✓";
     }
 
+    const savedSource = sourceStore ? await sourceStore.getSource() : "screen";
+    if (els.source) els.source.value = savedSource;
+    if (els.source) els.source.addEventListener("change", () => sourceStore?.setSource(els.source.value));
+
     await loadCustomFilters();
     renderStyleButtons();
 
@@ -308,6 +314,8 @@ export function createPanelApp({ document, keyStore, capture, makeFalClient, mak
     } else {
       currentPrompt = FALLBACK_PROMPT;
     }
+
+    if (els.grantCamera) els.grantCamera.addEventListener("click", () => openHelpTab?.());
 
     els.saveKey.addEventListener("click", () => saveKey());
     if (els.toggle) {

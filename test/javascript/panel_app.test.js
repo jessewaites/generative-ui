@@ -37,6 +37,12 @@ const PANEL_HTML = `
   </section>
 
   <section id="settingsPanel" hidden>
+    <label for="source">Source</label>
+    <select id="source">
+      <option value="screen">Screen share</option>
+      <option value="webcam">Webcam</option>
+    </select>
+    <button id="grantCamera" type="button" class="secondary-btn">📷 Grant camera access</button>
     <input id="apiKey" type="password">
     <button id="saveKey">Save</button>
     <span id="keyStatus"></span>
@@ -57,6 +63,14 @@ function makeFakeKeyStore(initialKey = "") {
   return {
     async getKey() { return key; },
     async setKey(k) { key = k; },
+  };
+}
+
+function makeFakeSourceStore(initial = "screen") {
+  let source = initial;
+  return {
+    async getSource() { return source; },
+    async setSource(v) { source = v; },
   };
 }
 
@@ -84,7 +98,7 @@ function makeFakeFilterStore(initial = []) {
   };
 }
 
-function buildApp({ key = "", customFilters = [] } = {}) {
+function buildApp({ key = "", customFilters = [], source = "screen", openHelpTab = vi.fn() } = {}) {
   document.body.innerHTML = PANEL_HTML;
   // jsdom doesn't implement canvas 2D contexts; stub it so getContext("2d")
   // returns a harmless fake instead of logging "Not implemented" noise.
@@ -92,6 +106,7 @@ function buildApp({ key = "", customFilters = [] } = {}) {
   const keyStore = makeFakeKeyStore(key);
   const capture = makeFakeCapture();
   const filterStore = makeFakeFilterStore(customFilters);
+  const sourceStore = makeFakeSourceStore(source);
 
   const falClientStub = { send: vi.fn(), close: vi.fn() };
   const makeFalClient = vi.fn(() => falClientStub);
@@ -111,6 +126,8 @@ function buildApp({ key = "", customFilters = [] } = {}) {
     makeRenderLoop,
     styles: FAKE_STYLES,
     filterStore,
+    sourceStore,
+    openHelpTab,
   });
 
   return {
@@ -122,6 +139,8 @@ function buildApp({ key = "", customFilters = [] } = {}) {
     falClientStub,
     loopStub,
     filterStore,
+    sourceStore,
+    openHelpTab,
     getDrawResult: () => capturedDrawResult,
   };
 }
@@ -173,6 +192,32 @@ describe("createPanelApp boot", () => {
     await app.boot();
     expect(document.getElementById("apiKey").value).toBe("");
     expect(document.getElementById("keyStatus").textContent).toBe("");
+  });
+});
+
+describe("createPanelApp source selector", () => {
+  test("boot() restores the saved source into the #source select", async () => {
+    const { app } = buildApp({ source: "webcam" });
+    await app.boot();
+    expect(document.getElementById("source").value).toBe("webcam");
+  });
+
+  test("start() passes the selected source to capture.start", async () => {
+    const { app, capture } = buildApp({ key: "sk-abc", source: "webcam" });
+    await app.boot();
+    await app.start();
+    expect(capture.start).toHaveBeenCalledWith("webcam");
+  });
+});
+
+describe("createPanelApp grant camera button", () => {
+  test("clicking #grantCamera opens the help tab once", async () => {
+    const { app, openHelpTab } = buildApp();
+    await app.boot();
+
+    document.getElementById("grantCamera").click();
+
+    expect(openHelpTab).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -475,12 +520,13 @@ describe("createPanelApp double start", () => {
 // Builds an app wired to the real STYLES list (which includes "wood" and
 // "claymation") rather than FAKE_STYLES, so the scripted shuffle openers
 // have something to find.
-function buildRealApp({ key = "" } = {}) {
+function buildRealApp({ key = "", source = "screen" } = {}) {
   document.body.innerHTML = PANEL_HTML;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() });
   const keyStore = makeFakeKeyStore(key);
   const capture = makeFakeCapture();
   const filterStore = makeFakeFilterStore();
+  const sourceStore = makeFakeSourceStore(source);
   const makeFalClient = vi.fn(() => ({ send: vi.fn(), close: vi.fn() }));
   const makeRenderLoop = vi.fn(() => ({ start: vi.fn(), stop: vi.fn(), notifyResult: vi.fn(), notifyError: vi.fn() }));
 
@@ -492,6 +538,7 @@ function buildRealApp({ key = "" } = {}) {
     makeRenderLoop,
     styles: STYLES,
     filterStore,
+    sourceStore,
   });
 
   return { app };

@@ -120,7 +120,8 @@
     margin-bottom: 4px;
   }
   input[type="text"],
-  input[type="password"] {
+  input[type="password"],
+  select {
     width: 100%;
     background: #1a1a1a;
     border: 1px solid #333;
@@ -130,7 +131,8 @@
     font-size: 13px;
   }
   input[type="text"]:focus,
-  input[type="password"]:focus {
+  input[type="password"]:focus,
+  select:focus {
     outline: none;
     border-color: #f59e0b;
   }
@@ -235,6 +237,11 @@
     color: #f87171;
     min-height: 14px;
   }
+  .hint {
+    font-size: 11px;
+    color: #737373;
+    margin: 4px 0 0;
+  }
   footer {
     padding: 10px 12px;
     border-top: 1px solid #262626;
@@ -297,6 +304,15 @@
     </section>
 
     <section id="settingsPanel" class="tab-panel" hidden>
+      <div>
+        <label for="source">Source</label>
+        <select id="source">
+          <option value="screen">Screen share</option>
+          <option value="webcam">Webcam</option>
+        </select>
+        <button id="grantCamera" type="button" class="secondary-btn">📷 Grant camera access</button>
+        <p class="hint">First time using Webcam? Click to allow your camera in a new tab.</p>
+      </div>
       <div>
         <label for="apiKey">fal API key</label>
         <div class="key-row">

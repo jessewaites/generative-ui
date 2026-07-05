@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>html-in-canvas cross-origin spike</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    margin: 0; padding: 24px; line-height: 1.5;
+    background: #f6f7f9; color: #1a1a1a;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #16181d; color: #e7e9ee; }
+    .card { background: #1f232b !important; border-color: #333 !important; }
+    pre { background: #12141a !important; color: #d7dce6 !important; }
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #666; font-size: 13px; margin: 0 0 16px; }
+  .flagnote {
+    background: #fff6d6; border: 1px solid #e6cf6a; color: #6b5300;
+    padding: 10px 14px; border-radius: 8px; font-size: 14px; margin: 0 0 20px;
+    font-weight: 600;
+  }
+  .grid { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .card {
+    background: #fff; border: 1px solid #ddd; border-radius: 10px;
+    padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em;
+    color: #888; margin: 0 0 10px; }
+  canvas { border: 1px dashed #bbb; border-radius: 6px; display: block; background:
+    repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 0 0 / 20px 20px; }
+  button {
+    font-size: 15px; font-weight: 600; padding: 10px 20px; border: none;
+    border-radius: 8px; background: #2f6fed; color: #fff; cursor: pointer;
+    margin: 16px 0;
+  }
+  button:hover { background: #245bd0; }
+  pre {
+    background: #0f1115; color: #d7dce6; padding: 16px; border-radius: 8px;
+    font-size: 13px; line-height: 1.55; overflow-x: auto; white-space: pre-wrap;
+    word-break: break-word; margin: 0;
+  }
+  #verdict {
+    font-size: 22px; font-weight: 800; text-align: center; padding: 18px;
+    border-radius: 10px; margin: 20px 0; letter-spacing: .02em;
+    background: #eee; color: #555; white-space: pre-line; line-height: 1.35;
+  }
+  #verdict.pass { background: #1f9d55; color: #fff; }
+  #verdict.fail { background: #d93636; color: #fff; }
+  #verdict.inconclusive { background: #e8a020; color: #1a1a1a; }
+  /* The DOM subtree that gets rasterized. Kept on-screen so a human can
+     visually compare it against what lands in the canvases. */
+  #content {
+    width: 380px; padding: 10px; font-size: 16px; background: #ffffff; color: #111;
+    border-radius: 6px;
+  }
+  #content .row { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+  #content img { width: 120px; height: 90px; object-fit: cover; border: 1px solid #ccc; }
+  #content .lbl { font-size: 11px; color: #666; width: 80px; }
+</style>
+</head>
+<body>
+
+<h1>html-in-canvas cross-origin de-risk spike</h1>
+<p class="sub">Tests whether <code>ctx.drawElementImage()</code> blanks / taints cross-origin image content when rasterizing a DOM subtree.</p>
+
+<div class="flagnote">
+  Requires Chrome with <code>chrome://flags/#canvas-draw-element</code> enabled and the browser relaunched.
+  Best served over <code>http://localhost</code> (see README), not <code>file://</code>.
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Source canvas (layoutsubtree) &amp; its live DOM child</h2>
+    <!-- The canvas opts its descendants into layout via `layoutsubtree`.
+         #content is the DIRECT CHILD we pass to drawElementImage. -->
+    <canvas id="src" layoutsubtree width="400" height="300">
+      <div id="content">
+        <div class="line">Hello html-in-canvas</div>
+
+        <div class="row">
+          <span class="lbl">same-origin<br>(data URI)</span>
+          <img id="imgSame" alt="same-origin data uri" />
+        </div>
+
+        <div class="row">
+          <span class="lbl">cross-origin<br>(no CORS)</span>
+          <!-- DETERMINISTIC solid RED cross-origin image (bg+fg both red -> fully
+               solid, no text). placehold.co sends Access-Control-Allow-Origin: *.
+               No `crossorigin` attr = how real webpages author <img>: THE case
+               that matters. Blanked => region reads ~0% colored, near white/bg.
+               onerror swaps to picsum fallback (once); if that fails too the
+               naturalWidth>0 guard forces INCONCLUSIVE. -->
+          <img id="imgCrossNoCors"
+               src="https://placehold.co/240x180/ff0000/ff0000/png"
+               data-fallback="https://picsum.photos/240/180?rand=1"
+               alt="cross-origin no cors" />
+        </div>
+
+        <div class="row">
+          <span class="lbl">cross-origin<br>(anon CORS)</span>
+          <!-- DETERMINISTIC solid BLUE cross-origin image with crossorigin=anonymous. -->
+          <img id="imgCrossCors" crossorigin="anonymous"
+               src="https://placehold.co/240x180/0000ff/0000ff/png"
+               data-fallback="https://picsum.photos/240/180?rand=2"
+               alt="cross-origin anon cors" />
+        </div>
+      </div>
+    </canvas>
+  </div>
+
+  <div class="card">
+    <h2>Output canvas (copy of drawElementImage result)</h2>
+    <canvas id="out" width="400" height="300"></canvas>
+  </div>
+</div>
+
+<button id="runBtn">Run test</button>
+
+<div class="flagnote" style="background:#e7f0ff;border-color:#8fb2ee;color:#1a3a6b;">
+  Interpretation: the two cross-origin images test different things. The
+  <b>solid RED, no-<code>crossorigin</code></b> image mirrors how real webpages
+  author <code>&lt;img&gt;</code> — that is the case that decides real-website
+  viability. The <b>solid BLUE, <code>crossorigin="anonymous"</code></b> image
+  only reflects markup we control. So the REAL-WEBSITE VERDICT below is driven
+  solely by the no-CORS image: BLANKED (~0% colored) = not viable; survives
+  (~solid red, ~100%) = viable.
+</div>
+
+<div id="verdict" class="inconclusive">VERDICT: not run yet</div>
+
+<div class="card" style="width:100%; box-sizing:border-box;">
+  <h2>Results</h2>
+  <pre id="log">(waiting)</pre>
+</div>
+
+<script>
+"use strict";
+
+// ---- tiny logger ---------------------------------------------------------
+const logEl = document.getElementById("log");
+let _log = [];
+function log(line) { _log.push(line); logEl.textContent = _log.join("\n"); }
+function resetLog() { _log = []; logEl.textContent = ""; }
+
+// ---- same-origin image: draw a data-URI PNG so it's genuinely same-origin.
+// We build it from an offscreen canvas -> toDataURL, guaranteeing same-origin.
+function buildSameOriginDataUri() {
+  const c = document.createElement("canvas");
+  c.width = 120; c.height = 90;
+  const g = c.getContext("2d");
+  g.fillStyle = "#0a7d3c"; g.fillRect(0, 0, 120, 90);
+  g.fillStyle = "#ffd400";
+  g.beginPath(); g.arc(60, 45, 30, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#fff"; g.font = "bold 16px sans-serif";
+  g.fillText("SAME", 32, 50);
+  return c.toDataURL("image/png");
+}
+document.getElementById("imgSame").src = buildSameOriginDataUri();
+
+// ---- cross-origin onerror fallback: swap to placehold.co exactly once -----
+["imgCrossNoCors", "imgCrossCors"].forEach((id) => {
+  const im = document.getElementById(id);
+  im.addEventListener("error", function onErr() {
+    const fb = im.getAttribute("data-fallback");
+    if (fb && im.src !== fb && !im.dataset.usedFallback) {
+      im.dataset.usedFallback = "1";
+      im.src = fb;
+    }
+  });
+});
+
+// ---- report an <img>'s load status: loaded (naturalWidth>0) or failed ------
+function loadStatus(im) {
+  const loaded = im.complete && im.naturalWidth > 0;
+  return { loaded, w: im.naturalWidth, h: im.naturalHeight };
+}
+
+// ---- helper: does a rectangular region of `data` have any visible color? --
+// Reads from an ImageData; returns {opaquePixels, coloredPixels, total}.
+function regionStats(imgData, x0, y0, x1, y1) {
+  const { width, data } = imgData;
+  let opaque = 0, colored = 0, total = 0;
+  let sumR = 0, sumG = 0, sumB = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * width + x) * 4;
+      const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+      total++;
+      sumR += r; sumG += g; sumB += b;
+      if (a > 10) {
+        opaque++;
+        // "colored" = not pure white and not pure black — i.e. real content
+        const nearWhite = r > 245 && g > 245 && b > 245;
+        if (!nearWhite) colored++;
+      }
+    }
+  }
+  const n = total || 1;
+  return {
+    opaque, colored, total,
+    meanR: Math.round(sumR / n), meanG: Math.round(sumG / n), meanB: Math.round(sumB / n),
+  };
+}
+
+// ---- feature detection: enumerate every drawElement*/captureElement* method
+function enumerateApi(ctx) {
+  const found = new Set();
+  let proto = ctx;
+  while (proto) {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      if (/element/i.test(name) &&
+          (/^(draw|capture|get).*element/i.test(name) || /elementimage/i.test(name))) {
+        found.add(name);
+      }
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  return [...found].sort();
+}
+
+// ---- main test -----------------------------------------------------------
+async function runTest() {
+  resetLog();
+  const verdictEl = document.getElementById("verdict");
+  verdictEl.className = "inconclusive";
+  verdictEl.textContent = "VERDICT: running…";
+
+  const srcCanvas = document.getElementById("src");
+  const outCanvas = document.getElementById("out");
+  const content = document.getElementById("content");
+  const ctx = srcCanvas.getContext("2d");
+  const octx = outCanvas.getContext("2d");
+
+  // 1) API availability -----------------------------------------------------
+  const apiMethods = enumerateApi(ctx);
+  const hasDrawElementImage = typeof ctx.drawElementImage === "function";
+  log("=== API availability ===");
+  log("drawElementImage present? " + (hasDrawElementImage ? "YES" : "NO"));
+  log("Related element methods on the 2D context proto chain:");
+  log("  " + (apiMethods.length ? apiMethods.join(", ") : "(none found)"));
+
+  if (!hasDrawElementImage) {
+    log("");
+    log("STOP: ctx.drawElementImage is not a function.");
+    log("Either the flag is off / Chrome not relaunched, or the API was");
+    log("renamed. Use the method list above to adapt this spike.");
+    // Also probe requestPaint / paint event surface for the human.
+    log("requestPaint present on canvas? " + (typeof srcCanvas.requestPaint === "function"));
+    verdictEl.className = "inconclusive";
+    verdictEl.textContent = "VERDICT: INCONCLUSIVE — API not available";
+    return;
+  }
+
+  // 2) call drawElementImage ------------------------------------------------
+  log("");
+  log("=== drawElementImage() ===");
+  // Clear src to a known non-white backdrop so "did anything draw" is clear.
+  ctx.clearRect(0, 0, srcCanvas.width, srcCanvas.height);
+
+  let drawThrew = null;
+  let transform = null;
+  try {
+    // Core call: draws the DIRECT CHILD `content` into the 2D context.
+    transform = ctx.drawElementImage(content, 0, 0);
+    log("drawElementImage(content, 0, 0) returned: " +
+        (transform ? "a transform object" : String(transform)));
+  } catch (e) {
+    drawThrew = e;
+    log("drawElementImage threw: " + (e && e.name) + " — " + (e && e.message));
+    // Fallback path: some builds require a paint event / requestPaint().
+    if (typeof srcCanvas.requestPaint === "function") {
+      log("Attempting requestPaint() fallback…");
+      try {
+        await new Promise((resolve) => {
+          srcCanvas.addEventListener("paint", function onPaint() {
+            srcCanvas.removeEventListener("paint", onPaint);
+            resolve();
+          }, { once: true });
+          srcCanvas.requestPaint();
+          setTimeout(resolve, 500); // don't hang forever
+        });
+        transform = ctx.drawElementImage(content, 0, 0);
+        drawThrew = null;
+        log("Second attempt after requestPaint succeeded.");
+      } catch (e2) {
+        drawThrew = e2;
+        log("requestPaint fallback also threw: " + (e2 && e2.name) + " — " + (e2 && e2.message));
+      }
+    }
+  }
+
+  // 3) copy result to visible out canvas + probe tainting -------------------
+  log("");
+  log("=== tainting probe ===");
+  let tainted = false;
+  let outImgData = null;
+
+  // Copy src -> out so the human sees exactly what was rasterized.
+  try {
+    octx.clearRect(0, 0, outCanvas.width, outCanvas.height);
+    octx.drawImage(srcCanvas, 0, 0);
+  } catch (e) {
+    log("drawImage(src -> out) threw: " + (e && e.name) + " — " + (e && e.message));
+  }
+
+  // getImageData on the SOURCE canvas — a SecurityError here == tainted.
+  try {
+    outImgData = ctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+    log("ctx.getImageData(src) OK — source canvas is NOT tainted.");
+  } catch (e) {
+    tainted = true;
+    log("ctx.getImageData(src) threw: " + (e && e.name) + " — " + (e && e.message));
+    log("=> SOURCE CANVAS IS TAINTED.");
+  }
+
+  // toDataURL as a second tainting signal.
+  try {
+    srcCanvas.toDataURL("image/png");
+    log("src.toDataURL() OK — not tainted by that check.");
+  } catch (e) {
+    tainted = true;
+    log("src.toDataURL() threw: " + (e && e.name) + " — " + (e && e.message) + " => tainted.");
+  }
+
+  // 4) IMAGE LOAD STATUS — the guard against the broken-image false-pass -----
+  // A broken/blocked <img> paints an alt-text/broken-icon glyph whose black
+  // pixels would otherwise be miscounted as "content present". So we only
+  // trust a region when its source <img> actually loaded (naturalWidth > 0).
+  const imgSameEl = document.getElementById("imgSame");
+  const imgNoCorsEl = document.getElementById("imgCrossNoCors");
+  const imgCorsEl = document.getElementById("imgCrossCors");
+  const stSame = loadStatus(imgSameEl);
+  const stNoCors = loadStatus(imgNoCorsEl);
+  const stCors = loadStatus(imgCorsEl);
+
+  log("");
+  log("=== image load status (guards against broken-image false-pass) ===");
+  const stStr = (s) => (s.loaded ? "loaded" : "FAILED") + ` ${s.w}x${s.h}`;
+  log("same-origin:       " + stStr(stSame));
+  log("cross no-CORS:     " + stStr(stNoCors) + (stNoCors.loaded ? "" : "  (URL: " + imgNoCorsEl.src + ")"));
+  log("cross anon-CORS:   " + stStr(stCors) + (stCors.loaded ? "" : "  (URL: " + imgCorsEl.src + ")"));
+
+  // 5) sample the image regions (ONLY where the image loaded) ---------------
+  // Regions correspond to the on-screen layout of #content. These are
+  // approximate; the human can eyeball the out canvas to confirm. Layout:
+  //   text line row0 ~ y 8..30 ; row1 img ~ 38..128 ; row2 ~ 136..226 ; row3 ~ 234..300
+  log("");
+  log("=== region sampling (image visible = has non-white color) ===");
+
+  // Per-image result:
+  //   true          = loaded AND region has color  -> survived
+  //   false         = loaded AND region blank       -> BLANKED by drawElementImage
+  //   'notloaded'   = image never loaded            -> inconclusive, excluded
+  //   null          = couldn't sample (tainted)     -> unknown
+  const results = { same: null, crossNoCors: null, crossCors: null };
+  const imgX0 = 92, imgX1 = 200;
+  // Tightened: >10% colored = rendered/survived; <10% = BLANKED (excluded).
+  const RENDER_THRESHOLD = 0.10;
+  const rendered = (s) => s.total > 0 && (s.colored / s.total) > RENDER_THRESHOLD;
+
+  function evalRegion(status, y0, y1, label) {
+    if (!status.loaded) {
+      log(`${label}: image did not load -> IMAGE-DID-NOT-LOAD (inconclusive), region NOT sampled`);
+      return "notloaded";
+    }
+    if (!outImgData) {
+      log(`${label}: canvas not readable (tainted) -> cannot sample`);
+      return null;
+    }
+    const s = regionStats(outImgData, imgX0, y0, imgX1, y1);
+    const r = rendered(s);
+    const pct = ((s.colored / (s.total || 1)) * 100).toFixed(1);
+    log(`${label}: meanRGB(${s.meanR},${s.meanG},${s.meanB}) colored ${s.colored}/${s.total} (${pct}%) => ${r ? "RENDERED (survived)" : "BLANKED (excluded)"}`);
+    return r;
+  }
+
+  results.same       = evalRegion(stSame,   40,  120, "same-origin region     ");
+  results.crossNoCors = evalRegion(stNoCors, 138, 218, "cross-origin (no CORS)  ");
+  results.crossCors   = evalRegion(stCors,   236, 296, "cross-origin (anon CORS)");
+
+  if (!outImgData) {
+    log("(getImageData failed — canvas tainted. Compare the 'out' canvas visually.)");
+  }
+
+  // 6) verdict --------------------------------------------------------------
+  log("");
+  log("=== SUMMARY ===");
+  log("API available?               " + (hasDrawElementImage ? "yes" : "no"));
+  log("drawElementImage threw?      " + (drawThrew ? (drawThrew.name + ": " + drawThrew.message) : "no"));
+  log("canvas tainted?              " + (tainted ? "YES" : "no"));
+  log("same-origin:                 " + fmt(results.same));
+  log("cross-origin (no CORS):      " + fmt(results.crossNoCors));
+  log("cross-origin (anon CORS):    " + fmt(results.crossCors));
+
+  // Decide verdict. Only cross-origin images that GENUINELY LOADED count.
+  //  PASS         = a loaded cross-origin image survived visibly AND not tainted.
+  //  FAIL         = a loaded cross-origin image was blanked, or canvas tainted.
+  //  INCONCLUSIVE = no cross-origin image loaded (can't test), or no pixels.
+  let cls, text;
+  const crossVals = [results.crossNoCors, results.crossCors];
+  const anyCrossSurvived = crossVals.some((v) => v === true);
+  const anyCrossBlanked  = crossVals.some((v) => v === false);
+  const anyCrossLoaded   = crossVals.some((v) => v === true || v === false);
+
+  if (tainted) {
+    cls = "fail";
+    text = "VERDICT: FAIL — canvas tainted by cross-origin content (readback blocked)";
+  } else if (!anyCrossLoaded) {
+    cls = "inconclusive";
+    text = "VERDICT: INCONCLUSIVE — no cross-origin image actually loaded; the cross-origin question is UNTESTED";
+  } else if (anyCrossSurvived) {
+    cls = "pass";
+    text = "VERDICT: PASS — a loaded cross-origin image survived the snapshot";
+  } else if (anyCrossBlanked) {
+    cls = "fail";
+    text = "VERDICT: FAIL — loaded cross-origin image content was blanked/excluded";
+  } else {
+    cls = "inconclusive";
+    text = "VERDICT: INCONCLUSIVE — could not judge cross-origin regions";
+  }
+
+  // ---- Interpretation: what actually matters for the extension ------------
+  log("");
+  log("=== INTERPRETATION (extension use-case) ===");
+  log("- A plain <img> with NO `crossorigin` attribute is how real webpages");
+  log("  author images. That is THE case that matters for this extension.");
+  log("- `crossorigin=\"anonymous\"` only works for markup WE control, so its");
+  log("  result does not generalize to arbitrary third-party pages.");
+  log("=> Real-website viability hinges on the NO-CORS image.");
+
+  // REAL-WEBSITE VERDICT: driven solely by the no-CORS (plain <img>) result.
+  let rwVerdict;
+  if (tainted) {
+    rwVerdict = "NOT VIABLE (canvas tainted — cannot read pixels back)";
+  } else if (results.crossNoCors === true) {
+    rwVerdict = "VIABLE (no-CORS cross-origin image survived the snapshot)";
+  } else if (results.crossNoCors === false) {
+    rwVerdict = "NOT VIABLE (no-CORS cross-origin image was BLANKED/excluded)";
+  } else {
+    rwVerdict = "INCONCLUSIVE (no-CORS image did not load / not sampled)";
+  }
+  const rwLine = "REAL-WEBSITE VERDICT (based on no-CORS image): " + rwVerdict;
+
+  verdictEl.className = cls;
+  verdictEl.textContent = text + "\n" + rwLine;
+  log("");
+  log(text);
+  log(rwLine);
+}
+
+function fmt(v) {
+  if (v === true) return "yes (survived)";
+  if (v === false) return "no (blanked)";
+  if (v === "notloaded") return "IMAGE-DID-NOT-LOAD (inconclusive)";
+  return "unknown";
+}
+
+// ---- wire up: button + auto-run after images have a chance to load --------
+document.getElementById("runBtn").addEventListener("click", runTest);
+
+window.addEventListener("load", () => {
+  // Give the cross-origin images time to fetch (including a fallback swap)
+  // before auto-running, so load status is accurate on the first run.
+  const imgs = [document.getElementById("imgSame"),
+                document.getElementById("imgCrossNoCors"),
+                document.getElementById("imgCrossCors")];
+  let fired = false;
+  const maybeRun = () => {
+    if (fired) return;
+    // Settled = every img is complete. A failed img whose fallback is still
+    // loading reports complete=false, so we keep waiting for the fallback.
+    if (imgs.every((im) => im.complete)) {
+      fired = true;
+      setTimeout(runTest, 300);
+    }
+  };
+  imgs.forEach((im) => {
+    im.addEventListener("load", maybeRun);
+    im.addEventListener("error", () => setTimeout(maybeRun, 50)); // let fallback swap start
+  });
+  maybeRun(); // in case everything was already cached/complete
+  // Hard safety net in case load/error never resolve.
+  setTimeout(() => { if (!fired) { fired = true; runTest(); } }, 6000);
+});
+</script>
+</body>
+</html>
