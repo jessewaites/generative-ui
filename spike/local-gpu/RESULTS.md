@@ -108,3 +108,26 @@ google-chrome-stable ~/generative-ui/spike/local-gpu/bench_client.html
 - `bench_client.html` — (only change: default server URL → `ws://localhost:8765`).
 - `input_page.png`, `styled_page.jpg`, `styled_page_s035.jpg`, `compare*.png` — quality artifacts.
 - `.venv/`, `engines/`, `bench_*.log`, `server_*.log` — venv, cached TRT engines, run logs (gitignored-worthy).
+
+---
+
+## VERDICT — CLOSED 2026-07-05 (staying on fal)
+
+**Decision: abandon local-GPU realtime; the extension stays on the hosted fal endpoint.**
+
+Why:
+- **Speed was never the problem — quality was.** sd-turbo (SD-1.5) hit 46 fps end-to-end but looks
+  bad, especially on text-heavy pages (garbled text, mush where there's no source imagery to restyle).
+  Reddit test = near worst-case and confirmed it.
+- **SDXL-Turbo won't run** on the pip StreamDiffusion 0.1.1 (SD-1.5-only pipeline; SDXL UNet crashes on
+  missing `added_cond_kwargs`). Would need a newer StreamDiffusion fork = uncertain R&D.
+- **Real quality needs FLUX**, which can't run *realtime* on a 4090.
+
+**The one avenue not tested (left for future):** we were chasing *realtime* (20–40 fps), which forces
+weak turbo models. But fal's own realtime endpoint is only ~2–3 fps. So a **sub-realtime local FLUX**
+(FLUX.1-schnell or FLUX.2-klein via diffusers/ComfyUI img2img, NOT StreamDiffusion) could plausibly
+match fal on *both* speed (~1–2 fps @ 512–768 on a 4090) *and* quality — for free. If we ever revisit
+the local-GPU / Electron "unreal browser" idea, **that's the experiment to run**, not more turbo models.
+
+SDXL-Turbo weights are cached at `~/sd-hf-cache` on the box; the endpoint + systemd notes are in
+`ENDPOINT_HANDOFF.md` if needed later.

@@ -126,6 +126,15 @@ breaking the no-content-script isolation that is the extension's key security pr
 section). **Do not revisit unless the spec ships unflagged AND relaxes the cross-origin exclusion.**
 The single-panel AI view remains the shipping design.
 
+## R&D: local-GPU realtime (RTX 4090) — CLOSED, staying on fal (2026-07-05)
+
+Explored running the image model on Jesse's own RTX 4090 (LAN) for a higher frame rate + an optional
+"own-a-GPU" mode / future Electron "unreal browser." **Verdict: abandoned — staying on the hosted fal
+endpoint.** StreamDiffusion + sd-turbo hit 46 fps but quality is bad (garbled text, weak on text-heavy
+pages); SDXL-Turbo won't run on the pip StreamDiffusion; FLUX-class quality can't run realtime on a
+4090. Full write-up + the one untested avenue (sub-realtime local FLUX img2img, ~1–2 fps, could match
+fal) in `spike/local-gpu/RESULTS.md`. **Do not re-run the turbo experiments.**
+
 ## Hard-won decisions (do NOT redo)
 
 - **Chrome side panels are right-only**, and the main tab area is the captured surface — so we **cannot** overlay the AI on the same tab (feedback loop: it'd capture its own output). The AI therefore lives in the (resizable) side panel; the real page is the tab. We tried a mirror/broadcast-to-a-separate-window/AI-in-main-tab model (`07cdb2b`, `091b096`) — the broadcast to a separate window/tab didn't work reliably and Jesse didn't like the split. **Reverted and settled on single-panel AI view.** Don't rebuild the window/mirror stuff.
