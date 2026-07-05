@@ -1,0 +1,5 @@
+# machine-local / regenerable — not for the repo
+.venv/
+engines/
+trt_libpath/
+*.log
